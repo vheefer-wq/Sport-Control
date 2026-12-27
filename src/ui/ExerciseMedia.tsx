@@ -5,10 +5,11 @@ import type { Exercise } from '../engine/types.ts'
 import { bestCrop, bestView, BodyMap } from './BodyMap.tsx'
 
 /**
+ * Op lage schermen (compactWhenShort) blijven de techniekpunten een tik weg achter Techniek.
  * Het enige punt waar beeld van een oefening vandaan komt.
  * Volgorde: eigen media, privéfoto's, en anders het lichaam met actieve spieren en techniekpunten.
  */
-export function ExerciseMedia({ exercise, variant, className = '' }: { exercise: Exercise; variant: 'hero' | 'thumb'; className?: string }) {
+export function ExerciseMedia({ exercise, variant, className = '', compactWhenShort = false }: { exercise: Exercise; variant: 'hero' | 'thumb'; className?: string; compactWhenShort?: boolean }) {
   const [failed, setFailed] = useState<string | null>(null)
   const still = useReducedMotion()
   const source = failed === exercise.id ? null : mediaFor(exercise)
@@ -47,8 +48,8 @@ export function ExerciseMedia({ exercise, variant, className = '' }: { exercise:
   }
   return (
     <div className={`flex items-center gap-4 overflow-hidden bg-bg px-5 ${className}`}>
-      <BodyMap primary={[exercise.primary]} secondary={exercise.secondary} className="h-full max-h-[320px] min-w-0 shrink-0 basis-[56%]" />
-      <ul className="flex min-w-0 flex-1 flex-col gap-2.5 text-[14px] leading-snug text-ink">
+      <BodyMap primary={[exercise.primary]} secondary={exercise.secondary} className={`h-full max-h-[320px] min-w-0 shrink-0 basis-[56%] ${compactWhenShort ? 'short:basis-full' : ''}`} />
+      <ul className={`flex min-w-0 flex-1 flex-col gap-2.5 text-[14px] leading-snug text-ink ${compactWhenShort ? 'short:hidden' : ''}`}>
         {exercise.cues.map((cue) => <li key={cue}>{cue}</li>)}
       </ul>
     </div>

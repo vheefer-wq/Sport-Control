@@ -11,9 +11,9 @@ export function Button({ variant = 'secondary', size = 'md', icon, className, ch
     <button
       type="button"
       className={cx(
-        'press flex items-center justify-center gap-2 rounded-[var(--radius-control)] px-5 text-center disabled:opacity-40',
+        'press flex items-center justify-center gap-2 rounded-[var(--radius-control)] px-5 text-center',
         size === 'lg' ? 'min-h-[68px] w-full text-[21px] title' : 'min-h-12 py-2 text-[16px] font-[650]',
-        variant === 'primary' && 'bg-accent text-bg',
+        variant === 'primary' ? 'bg-accent text-bg disabled:bg-raised disabled:text-muted' : 'disabled:opacity-40',
         variant === 'secondary' && 'bg-raised text-ink',
         variant === 'quiet' && 'text-ink',
         className,
@@ -61,7 +61,7 @@ export function Stepper({ value, onChange, min, max, step = 1, label, format = S
   return (
     <div className="flex items-center gap-1" role="group" aria-label={label}>
       <RepeatButton className={button} aria-label={t.workout.lower(label)} disabled={disabled || value <= min} onStep={() => onChange(Math.max(min, value - step))}><Icon name="minus" size={20} /></RepeatButton>
-      <span className="title min-w-14 text-center text-[20px]" aria-live="polite">{format(value)}</span>
+      <span className="title min-w-[74px] text-center text-[20px]" aria-live="polite">{format(value)}</span>
       <RepeatButton className={button} aria-label={t.workout.raise(label)} disabled={disabled || value >= max} onStep={() => onChange(Math.min(max, value + step))}><Icon name="plus" size={20} /></RepeatButton>
     </div>
   )
@@ -83,7 +83,7 @@ export function Segmented<T extends string | number>({ options, value, onChange,
     <div role="radiogroup" aria-label={label} className="flex rounded-[var(--radius-control)] bg-surface p-1">
       {options.map((o) => (
         <button key={o.value} type="button" role="radio" aria-checked={o.value === value} onClick={() => onChange(o.value)}
-          className={cx('press min-h-12 flex-1 rounded-[11px] px-1 text-[15px] font-[650]', o.value === value ? 'bg-ink text-bg' : 'text-muted')}>
+          className={cx('press min-h-12 flex-auto whitespace-nowrap rounded-[11px] px-1 text-[14px] font-[650]', o.value === value ? 'bg-ink text-bg' : 'text-muted')}>
           {o.label}
         </button>
       ))}

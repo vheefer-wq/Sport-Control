@@ -6,8 +6,9 @@
   "scripts": {
     "dev": "vite --host",
     "build": "tsc -b && vite build",
-    "build:prive": "npm run media && tsc -b && VITE_PRIVATE_MEDIA=true vite build",
+    "build:prive": "npm run media && tsc -b && VITE_PRIVATE_MEDIA=true vite build --outDir dist-prive",
     "preview": "vite preview --host",
+    "preview:prive": "vite preview --host --outDir dist-prive",
     "media": "node scripts/download-media.mjs",
     "assets": "node scripts/generate-assets.mjs",
     "typecheck": "tsc -b",

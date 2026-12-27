@@ -11,7 +11,7 @@ Gebruik: telefoon, in de sportschool, één hand, weinig aandacht, soms geen int
 | Alles controleren | `npm run check` (typecheck, lint, unit, openbare build, fotocontrole) |
 | Hoofdflows | `npm run e2e` (bouwt en test tegen de productiebuild) |
 | Openbare build | `npm run build` (nooit externe foto's) |
-| Privébuild | `npm run build:prive` (downloadt foto's, zet `VITE_PRIVATE_MEDIA=true`) |
+| Privébuild | `npm run build:prive` (downloadt foto's, zet `VITE_PRIVATE_MEDIA=true`, bouwt naar `dist-prive/`) |
 | Icoon en opstartschermen | `npm run assets` |
 
 ## Plan en stand
@@ -89,4 +89,7 @@ Gebruik: telefoon, in de sportschool, één hand, weinig aandacht, soms geen int
 - **Na 6 weken** stelt Schema nieuwe hoofdoefeningen voor; de gebruiker beslist.
 - **Records**: de eerste training van een oefening is het ijkpunt en geeft geen record. Per oefening hooguit één groot moment per training.
 - **Wijzigen van dagen, apparaten of aantallen** bouwt het schema opnieuw op, met behoud van hoofdoefeningen die nog kunnen. Bij eigen aanpassingen vraagt de app eerst bevestiging.
+- **Privé en openbaar gescheiden**: de privébuild staat in `dist-prive/`, zodat `dist/` altijd veilig te publiceren is.
+- **Lage schermen** (tot 720 px hoog) tonen in de training geen techniekpunten naast het beeld; die staan onder Techniek.
+- **Zin bovenaan Voortgang** kiest liever een samengestelde oefening dan een isolatieoefening.
 - **TypeScript 5.9** in plaats van 7, omdat typescript-eslint 7 nog niet ondersteunt. Playwright staat vast op 1.63 vanwege de browser in de ontwikkelomgeving.

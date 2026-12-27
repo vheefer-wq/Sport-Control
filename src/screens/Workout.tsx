@@ -140,7 +140,7 @@ function Station({ session, entry, sets, onRecord }: { session: Session; entry: 
 
   return (
     <>
-      <ExerciseMedia exercise={exercise} variant="hero" className={`min-h-[96px] w-full flex-1 ${mediaFor(exercise) ? '' : 'pt-[calc(56px+var(--safe-top))]'}`} />
+      <ExerciseMedia exercise={exercise} variant="hero" compactWhenShort className={`min-h-[96px] w-full flex-1 ${mediaFor(exercise) ? '' : 'pt-[calc(56px+var(--safe-top))]'}`} />
       <div className="relative shrink-0 px-5">
         {mediaFor(exercise) && <div className="pointer-events-none absolute inset-x-0 bottom-full h-28 bg-gradient-to-t from-bg to-transparent" />}
         <div className={`relative flex items-end justify-between gap-2 ${mediaFor(exercise) ? '-mt-7' : 'mt-2'}`}>

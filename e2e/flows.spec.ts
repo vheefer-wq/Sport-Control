@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { chooseWeight, importBackup, mainButton, onboard, startWorkout } from './helpers.ts'
-import { eightWeeks } from './seed.ts'
+import { eightWeeks, standstill } from './seed.ts'
 
 test('onboarding met standaardkeuzes in hooguit 8 tikken', async ({ page }) => {
   expect(await onboard(page)).toBeLessThanOrEqual(8)
@@ -116,12 +116,32 @@ test('hele training: opwarmset, afronden, resultaat en doorgeschoven rij', async
 })
 async function onboardThenSeed(page: Parameters<typeof onboard>[0]) { await onboard(page); return eightWeeks() }
 
-test('offline: herladen en trainen zonder netwerk', async ({ page, context }) => {
+test('stilstand: keuze voor een lichtere week, en de klok bij een tijdoefening', async ({ page }) => {
   await onboard(page)
+  await importBackup(page, await standstill())
+  await page.goto('/#/vandaag')
+  await startWorkout(page)
+  await expect(page.getByText('5 trainingen zonder verbetering.')).toBeVisible()
+  await page.getByRole('button', { name: 'Opties' }).click()
+  await page.getByRole('button', { name: 'Lichtere week' }).click()
+  await expect(page.getByText('Lichtere week: ongeveer 10% lager.')).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Gewicht: 55/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Oefeningen' }).click()
+  await page.getByRole('button', { name: 'Ga naar Plank' }).click()
+  await page.getByRole('button', { name: 'Start klok' }).click()
+  await page.waitForTimeout(2300)
+  await page.getByRole('button', { name: 'Set klaar' }).click()
+  await expect(page.getByRole('button', { name: /Set 1 aanpassen: [23] s/ })).toBeVisible()
+})
+
+test('offline: herladen en trainen zonder netwerk', async ({ page, context }) => {
+  await page.goto('/')
   await page.evaluate(async () => { await navigator.serviceWorker.ready })
   await page.reload()
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null)
+  // Al na de eerste keer openen, dus ook de vragen werken zonder netwerk.
   await context.setOffline(true)
+  await onboard(page)
   await page.reload()
   await startWorkout(page)
   await chooseWeight(page, '40')

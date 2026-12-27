@@ -21,6 +21,8 @@ const SETTINGS: SettingId[] = ['dagen', 'ervaring', 'apparaten', 'oefeningen', '
 
 export function App() {
   const { ready, data } = useLoadAppData()
+  // Hier, zodat de app al vanaf de eerste keer openen offline werkt, ook tijdens de vragen.
+  const { needRefresh: [updateReady], updateServiceWorker } = useRegisterSW()
   useEffect(() => { if (ready) document.getElementById('splash')?.remove() }, [ready])
   const hasData = data !== null
   useEffect(() => { if (hasData) void requestPersistence() }, [hasData])
@@ -29,14 +31,14 @@ export function App() {
     <MotionConfig reducedMotion="user">
       <Guard>
         <div className="mx-auto min-h-dvh max-w-[560px]">
-          {data ? <AppDataContext.Provider value={data}><Router /></AppDataContext.Provider> : <Onboarding />}
+          {data ? <AppDataContext.Provider value={data}><Router onUpdate={updateReady ? () => void updateServiceWorker(true) : null} /></AppDataContext.Provider> : <Onboarding />}
         </div>
       </Guard>
     </MotionConfig>
   )
 }
 
-function Router() {
+function Router({ onUpdate }: { onUpdate: (() => void) | null }) {
   const { active } = useAppData()
   const [section = 'vandaag', detail] = useRoute()
   const path = `${section}/${detail ?? ''}`
@@ -64,7 +66,7 @@ function Router() {
         {tab === 'voortgang' && (detail ? <ExerciseProgress key={detail} id={detail} /> : <Progress />)}
         {tab === 'profiel' && <Profile />}
       </div>
-      <UpdateBar />
+      {onUpdate && <UpdateBar onUpdate={onUpdate} />}
       <nav aria-label={t.tabs.label} className="fixed inset-x-0 bottom-0 z-20 bg-bg pb-safe">
         <ul className="mx-auto flex max-w-[560px]">
           {TABS.map((x) => (
@@ -82,12 +84,10 @@ function Router() {
 }
 
 /** Nieuwe versie: nooit ongevraagd herladen, en nooit tijdens een training. */
-function UpdateBar() {
-  const { needRefresh: [ready], updateServiceWorker } = useRegisterSW()
-  if (!ready) return null
+function UpdateBar({ onUpdate }: { onUpdate: () => void }) {
   return (
     <div className="fixed inset-x-4 bottom-[calc(80px+var(--safe-bottom))] z-20 mx-auto flex max-w-[528px] items-center justify-between rounded-[var(--radius-control)] bg-raised py-2 pr-2 pl-5" role="status">
-      {t.update.ready}<Button className="!bg-ink !text-bg" onClick={() => void updateServiceWorker(true)}>{t.update.reload}</Button>
+      {t.update.ready}<Button className="!bg-ink !text-bg" onClick={onUpdate}>{t.update.reload}</Button>
     </div>
   )
 }

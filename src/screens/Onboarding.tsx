@@ -48,16 +48,16 @@ export function Onboarding() {
   if (!current) {
     return (
       <main className="flex min-h-dvh flex-col">
-        <div className="relative flex min-h-[260px] flex-1 items-start justify-center overflow-hidden pt-safe">
+        <div className="relative flex min-h-[180px] flex-1 items-start justify-center overflow-hidden pt-safe">
           <BodyMap primary={['borst', 'schouders', 'rug']} secondary={['triceps', 'biceps']} view="voor" className="absolute top-[calc(20px+var(--safe-top))] h-[780px] max-w-none" label="" />
           <div className="absolute inset-x-0 bottom-0 h-3/5 bg-gradient-to-t from-bg to-transparent" />
         </div>
         <div className="relative px-5 pb-[calc(20px+var(--safe-bottom))]">
           <h1 className="display text-[clamp(44px,14vw,60px)]">{o.welcome}</h1>
           <p className="mt-4 text-muted">{o.welcomeText}</p>
-          <h2 className="title mt-7 text-[18px]">{o.safetyTitle}</h2>
+          <h2 className="title mt-7 short:mt-4 text-[18px]">{o.safetyTitle}</h2>
           <p className="mt-1 text-[15px]">{o.safety}</p>
-          <Button variant="primary" size="lg" className="mt-7" onClick={() => setStep(1)}>{o.begin}</Button>
+          <Button variant="primary" size="lg" className="mt-7 short:mt-4" onClick={() => setStep(1)}>{o.begin}</Button>
         </div>
       </main>
     )

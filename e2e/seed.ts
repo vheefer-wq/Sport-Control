@@ -11,6 +11,25 @@ import type { Profile } from '../src/engine/types.ts'
 const START: Record<string, number> = { halterstang: 50, 'ez-stang': 20, smith: 40, dumbbells: 14, kettlebells: 12, kabel: 20, machine: 40, lichaam: 0, banden: 2 }
 let counter = 0
 
+/** Zes keer exact hetzelfde resultaat, zodat elke oefening stilstaat. */
+export async function standstill(end = Date.now()): Promise<Backup> {
+  const repo = createRepository(new SportControlDB(`stil-${process.pid}-${++counter}`))
+  let clock = end - 19 * DAY_MS
+  const act = createActions(repo, () => (clock += 1000))
+  await act.saveProfileAndRebuild({ ...defaultProfile(), trainingDays: [0, 1, 2, 3, 4, 5], perMuscle: { ...defaultProfile().perMuscle, buik: 2 } })
+  for (let i = 0; i < 6; i++) {
+    clock = end - (19 - i * 3) * DAY_MS
+    const session = await act.startWorkout('benen-1')
+    for (const e of session.entries) for (let n = 0; n < 3; n++) {
+      const x = getExercise(e.exerciseId)
+      await act.completeSet(session.id, { entryUid: e.uid, weight: e.advice.weight === 0 ? 0 : 60, reps: x.repMin + (x.metric === 'seconden' ? 5 : 1), kind: 'werk', expectedIndex: n })
+    }
+    await act.finishWorkout(session.id)
+  }
+  await act.promoteDay('benen-1')
+  return repo.exportAll()
+}
+
 /** Testprofiel: 8 weken trainen via de echte acties, met een nagebootste klok. Bestaat alleen hier. */
 export async function eightWeeks(over: Partial<Profile> = {}, end = Date.now()): Promise<Backup> {
   const repo = createRepository(new SportControlDB(`seed-${process.pid}-${++counter}`))
