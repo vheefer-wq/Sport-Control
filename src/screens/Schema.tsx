@@ -278,6 +278,10 @@ function PlannedDay({ date, dayId, open }: { date: ISODate; dayId: string; open:
   const configOf = (p: PlannedExercise) => { const e = getExercise(p.onceId ?? p.exerciseId); return configFor(e, profile, prefs.find((x) => x.exerciseId === e.id)) }
   const inDay = day.exercises.map((p) => p.onceId ?? p.exerciseId)
   const advices = useAdvices(inDay)
+  const today = useToday()
+  // Alleen vandaag of een gemiste training, en nooit naast een andere lopende training.
+  const loggable = active ? active.dayId === day.id : open || date === today
+  const isDone = (uid: string) => active?.dayId === day.id && active.entries.some((x) => x.plannedUid === uid && x.status === 'klaar')
   const start = async () => { unlockAudio(); if (!active) await actions.startWorkout(day.id); go('training') }
   const opened = day.exercises.find((p) => p.uid === picked)
 
@@ -294,7 +298,7 @@ function PlannedDay({ date, dayId, open }: { date: ISODate; dayId: string; open:
           const advice = advices?.[e.id]
           return (
             <ExerciseRow key={p.uid} compact={editing} exercise={e} onClick={() => setPicked(p.uid)} meta={<>{t.exercise.plan(e, c.sets, c.repMin, c.repMax)}{advice?.weight != null && advice.weight > 0 && <span className="text-ink">, {t.weight(e, advice.weight)}</span>}{p.onceId && <span className="block">{t.today.once}</span>}{p.role === 'hoofd' && !p.onceId && e.type === 'samengesteld' && <span className="block">{t.exercise.main}</span>}</>}
-              trailing={!editing ? swapButton(p.uid) : <span className="flex">
+              trailing={!editing && isDone(p.uid) ? <Icon name="check" /> : !editing ? swapButton(p.uid) : <span className="flex">
                 <IconButton size={20} className="!w-11" icon="up" label={t.workout.moveUp(e.name)} disabled={i === 0} onClick={() => void actions.reorderInDay(day.id, i, -1)} />
                 <IconButton size={20} className="!w-11" icon="down" label={t.workout.moveDown(e.name)} disabled={i === day.exercises.length - 1} onClick={() => void actions.reorderInDay(day.id, i, 1)} />
                 <IconButton size={20} className="!w-11" icon="trash" label={`${t.remove}: ${e.name}`} disabled={day.exercises.length === 1} onClick={() => void actions.removeFromDay(day.id, p.uid)} />
@@ -312,7 +316,7 @@ function PlannedDay({ date, dayId, open }: { date: ISODate; dayId: string; open:
       {swapToast}
       {sheet === 'verschuif' && <MoveSheet date={date} dayId={day.id} onClose={() => setSheet(null)} onMoved={(to) => (to ? go(`schema/${to}`, true) : undefined)} />}
       {sheet === 'toevoegen' && <AddExercise inDay={inDay} onClose={() => setSheet(null)} onAdd={(id) => { void actions.addToDay(day.id, id); setSheet(null) }} />}
-      {opened && <ExerciseSheet exerciseId={opened.onceId ?? opened.exerciseId} dayId={day.id} plannedUid={opened.uid} inWorkout={inDay} onClose={() => setPicked(null)} />}
+      {opened && <ExerciseSheet exerciseId={opened.onceId ?? opened.exerciseId} dayId={day.id} plannedUid={opened.uid} log={loggable ? { dayId: day.id, uid: opened.uid } : undefined} inWorkout={inDay} onClose={() => setPicked(null)} />}
     </>
   )
 }

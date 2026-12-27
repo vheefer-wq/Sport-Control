@@ -435,3 +435,47 @@ test('minder beweging: 3D staat stil tot je afspeelt', async ({ page }) => {
   await page.getByRole('region', { name: 'Borst', exact: true }).getByRole('listitem').first().getByRole('button').first().click()
   await expect(page.getByRole('button', { name: 'Speel de beweging af' })).toBeVisible()
 })
+
+test('oefening in één keer invullen: kg, herhalingen, Gedaan', async ({ page }) => {
+  await onMonday(page)
+  await onboard(page)
+  const main = page.getByRole('main')
+  const rows = main.getByRole('region').getByRole('listitem')
+  const total = await rows.count()
+  const dialog = page.getByRole('dialog')
+  const log = async (i: number, first: boolean) => {
+    await rows.nth(i).getByRole('button').first().click()
+    const form = dialog.getByRole('region', { name: 'Wat heb je gedaan?' })
+    const choose = form.getByRole('button', { name: /^Kies (gewicht|band)$/ })
+    await expect(form).toBeVisible()
+    if (await choose.isVisible()) {
+      await choose.click()
+      for (const d of '60') await page.getByRole('dialog').last().getByRole('button', { name: d, exact: true }).click()
+      await page.getByRole('dialog').last().getByRole('button', { name: 'Opslaan' }).click()
+    }
+    if (first) {
+      await form.getByRole('button', { name: /^herhalingen: / }).click()
+      await page.getByRole('dialog').last().getByRole('button', { name: '9', exact: true }).click()
+      await page.getByRole('dialog').last().getByRole('button', { name: 'Opslaan' }).click()
+      await form.scrollIntoViewIfNeeded()
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/gedaan.png` })
+    }
+    await form.getByRole('button', { name: 'Gedaan', exact: true }).click()
+  }
+  await log(0, true)
+  await expect(dialog).toBeHidden()
+  await expect(rows.first()).toContainText('60 kg x 9, 9, 9')
+  await expect(main.getByText(`1 van ${total} oefeningen klaar`)).toBeVisible()
+  if (process.env.SHOTS) { await rows.first().scrollIntoViewIfNeeded(); await page.waitForTimeout(400); await page.screenshot({ path: `${process.env.SHOTS}/gedaan-lijst.png` }) }
+  // Achteraf verbeteren.
+  await rows.first().getByRole('button').first().click()
+  await dialog.getByRole('button', { name: /Set 1 aanpassen: 60 x 9/ }).click()
+  await page.getByRole('dialog').last().getByRole('button', { name: 'herhalingen omhoog' }).click()
+  await page.getByRole('dialog').last().getByRole('button', { name: 'Opslaan' }).click()
+  await dialog.getByRole('button', { name: 'Sluiten' }).click()
+  await expect(rows.first()).toContainText('60 kg x 10, 9, 9')
+  for (let i = 1; i < total; i++) await log(i, false)
+  // Alles gedaan: direct naar afronden.
+  await page.getByRole('button', { name: 'Training afronden' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Klaar' })).toBeVisible()
+})

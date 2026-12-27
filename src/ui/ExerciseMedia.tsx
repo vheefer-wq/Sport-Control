@@ -23,10 +23,10 @@ export function ExerciseMedia({ exercise, variant, className = '', compactWhenSh
   }
 
   if (source) {
-    const img = compactWhenShort ? 'media-under-bar' : 'absolute inset-0 size-full object-cover'
-    if (thumb) return <div className={`relative overflow-hidden bg-surface ${className}`}><img src={source.thumb} alt="" loading="lazy" onError={onError} className={img} />{source.figure && !still && canShowFigure() && <SmallFigure key={exercise.id} id={exercise.id} />}</div>
+    const img = 'absolute inset-0 size-full object-cover'
+    if (thumb) return <div className={`relative overflow-hidden bg-paper ${className}`}><img src={source.thumb} alt="" loading="lazy" onError={onError} className={img} />{source.figure && !still && canShowFigure() && <SmallFigure key={exercise.id} id={exercise.id} />}</div>
     // Met minder beweging staat de 3D-figuur eerst stil; de afspeelknop laat hem bewegen.
-    if (source.figure && canShowFigure()) return <div className={`relative overflow-hidden bg-surface ${className}`}><Figure key={exercise.id} id={exercise.id} name={exercise.name} still={source.start} underBar={compactWhenShort} /></div>
+    if (source.figure && canShowFigure()) return <div className={`relative overflow-hidden bg-paper ${className}`}><Figure key={exercise.id} id={exercise.id} name={exercise.name} still={source.start} /></div>
     // Zonder beweging: begin en eind naast elkaar, zodat de oefening leesbaar blijft.
     if (still) {
       return (

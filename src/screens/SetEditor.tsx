@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { actions, useAppData } from '../data/hooks.ts'
 import { getExercise } from '../data/exercises.ts'
 import { repStep, MAX_REPS } from '../engine/progression.ts'
-import type { SetLog } from '../engine/types.ts'
+import type { Exercise, SetLog } from '../engine/types.ts'
 import { loadFor, nextDown, nextUp } from '../engine/weights.ts'
 import { t } from '../i18n/nl.ts'
 import { Button, Sheet } from '../ui/controls.tsx'
@@ -27,5 +27,23 @@ export function SetEditor({ set, index, onClose }: { set: SetLog; index: number;
         <Button variant="quiet" icon="trash" onClick={() => { void actions.removeSet(set); onClose() }}>{t.workout.deleteSet}</Button>
       </div>
     </Sheet>
+  )
+}
+
+/** Gedane sets als knoppen; tik om te verbeteren. */
+export function SetChips({ exercise, sets }: { exercise: Exercise; sets: SetLog[] }) {
+  const [editing, setEditing] = useState<{ set: SetLog; index: number } | null>(null)
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {sets.map((s) => {
+        const n = sets.filter((x) => x.kind === s.kind && x.doneAt <= s.doneAt).length
+        const text = t.setShort(exercise, s.weight, s.reps)
+        return (
+          <button key={s.id} type="button" onClick={() => setEditing({ set: s, index: n })} aria-label={`${s.kind === 'opwarm' ? t.workout.editWarmup : t.workout.editSet(n)}: ${text}`}
+            className={`press min-h-12 rounded-full bg-raised px-4 text-[15px] font-[650] ${s.kind === 'opwarm' ? 'text-muted' : ''}`}>{s.kind === 'opwarm' && `${t.workout.warmupShort} `}{text}</button>
+        )
+      })}
+      {editing && <SetEditor set={editing.set} index={editing.index} onClose={() => setEditing(null)} />}
+    </div>
   )
 }

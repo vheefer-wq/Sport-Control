@@ -73,6 +73,21 @@ export function createActions(repo: Repository, now: () => number = Date.now) {
   const editOverrides = (change: (program: Program) => Program['dayOverrides']): Promise<void> =>
     editProgram((p) => ({ ...p, dayOverrides: Object.fromEntries(Object.entries(change(p)).filter(([date]) => date >= addDays(toISO(now()), -14))) }))
 
+  const startWorkout = (dayId: string): Promise<Session> => repo.transaction(async () => {
+    const active = await repo.getActiveSession()
+    if (active) return active
+    const day = (await programOf()).days.find((d) => d.id === dayId)
+    if (!day) throw new Error(`Onbekende training: ${dayId}`)
+    const entries: SessionEntry[] = []
+    for (const planned of day.exercises) entries.push(await makeEntry(planned.onceId ?? planned.exerciseId, planned))
+    const session: Session = {
+      id: newId(), dayId, dayKind: day.kind, dayVariant: day.variant, ...(day.kind === 'eigen' ? { dayMuscles: day.muscles } : {}), startedAt: now(), finishedAt: null, entries,
+      currentUid: entries[0]?.uid ?? null, restEndsAt: null, restTotal: 0,
+    }
+    await repo.saveSession(session)
+    return session
+  })
+
   return {
     adviceFor,
 
@@ -105,20 +120,7 @@ export function createActions(repo: Repository, now: () => number = Date.now) {
     }),
 
     // Training
-    startWorkout: (dayId: string): Promise<Session> => repo.transaction(async () => {
-      const active = await repo.getActiveSession()
-      if (active) return active
-      const day = (await programOf()).days.find((d) => d.id === dayId)
-      if (!day) throw new Error(`Onbekende training: ${dayId}`)
-      const entries: SessionEntry[] = []
-      for (const planned of day.exercises) entries.push(await makeEntry(planned.onceId ?? planned.exerciseId, planned))
-      const session: Session = {
-        id: newId(), dayId, dayKind: day.kind, dayVariant: day.variant, ...(day.kind === 'eigen' ? { dayMuscles: day.muscles } : {}), startedAt: now(), finishedAt: null, entries,
-        currentUid: entries[0]?.uid ?? null, restEndsAt: null, restTotal: 0,
-      }
-      await repo.saveSession(session)
-      return session
-    }),
+    startWorkout,
 
     /** Slaat een set op. `expectedIndex` vangt dubbel tikken af: dezelfde set komt er nooit twee keer in. */
     completeSet: (sessionId: string, input: { entryUid: string; weight: number; reps: number; kind: SetLog['kind']; expectedIndex: number }): Promise<{ record: RecordKind | null } | null> =>
@@ -136,6 +138,27 @@ export function createActions(repo: Repository, now: () => number = Date.now) {
         const next = afterSet(session, set, [...sets, set], time)
         await repo.saveSession(record ? editEntry(next, entry.uid, (e) => ({ ...e, recordShown: true })) : next)
         return { record }
+      }),
+
+    /**
+     * Een hele oefening in één keer invullen: zelfde gewicht en herhalingen voor alle sets. Start zo nodig de training.
+     * `uid` is de oefening in de lopende training of, als die er nog niet is, in het schema.
+     */
+    completeExercise: (dayId: string, uid: string, input: { weight: number; reps: number; sets: number }): Promise<{ session: Session; record: RecordKind | null } | null> =>
+      repo.transaction(async () => {
+        const session = (await repo.getActiveSession()) ?? await startWorkout(dayId)
+        const entry = session.entries.find((e) => e.uid === uid || e.plannedUid === uid)
+        if (!entry || entry.status === 'klaar') return null
+        const sets = await repo.listSets({ sessionId: session.id })
+        const earlier = (await repo.listSets({ exerciseId: entry.exerciseId })).filter((s) => s.sessionId !== session.id)
+        const time = Math.max(now(), (sets.at(-1)?.doneAt ?? 0) + 1)
+        const logged = Array.from({ length: input.sets }, (_, i): SetLog => ({ id: newId(), sessionId: session.id, entryUid: entry.uid, exerciseId: entry.exerciseId, kind: 'werk', weight: input.weight, reps: input.reps, doneAt: time + i }))
+        for (const set of logged) await repo.saveSet(set)
+        const record = entry.recordShown || !logged[0] ? null : newRecord(getExercise(entry.exerciseId), earlier, logged[0])
+        const marked = editEntry(session, entry.uid, (e) => ({ ...e, status: 'klaar', draft: null, recordShown: e.recordShown || record !== null }))
+        const next: Session = { ...marked, currentUid: session.currentUid === entry.uid ? nextOpen(marked.entries, entry.uid) : session.currentUid, restEndsAt: null }
+        await repo.saveSession(next)
+        return { session: next, record }
       }),
 
     setDraft: (sessionId: string, uid: string, draft: SessionEntry['draft']) =>

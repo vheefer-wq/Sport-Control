@@ -8,11 +8,13 @@ interface Motion {
   cam: [number, number, number, number, number, number]
 }
 interface Loaded { head: Motion; bones: number; data: Float32Array }
-interface Model { verts: number; ranges: number[]; bones: number; body: ArrayBuffer; at: number }
+interface Model { verts: number; ranges: number[]; bones: number; body: ArrayBuffer; at: number; /** Oppervlak: richting per punt, en helderheid, kleurbaarheid en schaduw. */ shape: ImageBitmap; paint: ImageBitmap }
 
 const FOV = (22 * Math.PI) / 180
 const SHADOW = 1024
 const LOOP = 3800
+/** Lichte achtergrond, gelijk aan --color-paper. */
+const PAPER = [236 / 255, 238 / 255, 242 / 255] as const
 
 async function unpack(url: string): Promise<{ head: unknown; buffer: ArrayBuffer; at: number }> {
   const response = await fetch(url)
@@ -24,7 +26,13 @@ async function unpack(url: string): Promise<{ head: unknown; buffer: ArrayBuffer
 
 let model: Promise<Model> | null = null
 const loadModel = (base: string): Promise<Model> => {
-  model ??= unpack(`${base}figuur.bin`).then(({ head, buffer, at }) => ({ ...(head as Pick<Model, 'verts' | 'ranges' | 'bones'>), body: buffer, at }))
+  const picture = async (name: string) => {
+    const response = await fetch(`${base}${name}.webp`)
+    if (!response.ok) throw new Error(`${response.status} ${name}`)
+    return createImageBitmap(await response.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })
+  }
+  model ??= Promise.all([unpack(`${base}figuur.bin`), picture('figuur-vorm'), picture('figuur-kleur')])
+    .then(([{ head, buffer, at }, shape, paint]) => ({ ...(head as Pick<Model, 'verts' | 'ranges' | 'bones'>), body: buffer, at, shape, paint }))
   model.catch(() => { model = null })
   return model
 }
@@ -86,15 +94,15 @@ const SKIN = `#version 300 es
 precision highp float;precision highp int;
 layout(location=0)in vec4 aPos;layout(location=1)in vec4 aNorm;layout(location=2)in uvec4 aBone;layout(location=3)in vec4 aWeight;layout(location=4)in vec4 aInfo;
 uniform highp sampler2D uBones;uniform mat4 uView;uniform mat4 uLight;uniform bool uGear;uniform float uAct[11];
-out vec3 vPos,vNorm;out vec4 vShadow;out vec4 vMat;
+out vec3 vPos,vNorm,vK0,vK1,vK2;out vec2 vUv;out vec4 vShadow;out vec4 vMat;
 void bone(uint b,out vec4 r0,out vec4 r1,out vec4 r2){int y=int(b);r0=texelFetch(uBones,ivec2(0,y),0);r1=texelFetch(uBones,ivec2(1,y),0);r2=texelFetch(uBones,ivec2(2,y),0);}
 void main(){vec4 a,b,c,x,y,z;
 if(uGear){bone(uint(aInfo.x),a,b,c);}else{a=b=c=vec4(0);for(int i=0;i<4;i++){bone(aBone[i],x,y,z);a+=x*aWeight[i];b+=y*aWeight[i];c+=z*aWeight[i];}}
 vec4 p=vec4(uGear?aPos.xyz:aPos.xyz*3.99988,1);vPos=vec3(dot(a,p),dot(b,p),dot(c,p));
 // Normaal via de cofactoren, zodat uitrekken klopt.
-mat3 m=mat3(a.x,b.x,c.x,a.y,b.y,c.y,a.z,b.z,c.z);mat3 k=mat3(cross(m[1],m[2]),cross(m[2],m[0]),cross(m[0],m[1]));vNorm=k*aNorm.xyz;
+mat3 m=mat3(a.x,b.x,c.x,a.y,b.y,c.y,a.z,b.z,c.z);mat3 k=mat3(cross(m[1],m[2]),cross(m[2],m[0]),cross(m[0],m[1]));vNorm=uGear?k*aNorm.xyz:vec3(0);vK0=k[0];vK1=k[1];vK2=k[2];vUv=aNorm.xy;
 vShadow=uLight*vec4(vPos,1);gl_Position=uView*vec4(vPos,1);
-if(uGear)vMat=vec4(1,0,aInfo.y,1);else{int i=int(aInfo.x),j=int(aInfo.y);vMat=vec4(aNorm.w,(i<10?uAct[i]*aInfo.z:0.)/255.+(j<10?uAct[j]*aInfo.w:0.)/255.,((i==10?aInfo.z:0.)+(j==10?aInfo.w:0.))/255.,0);}}`
+if(uGear)vMat=vec4(1,0,aInfo.y,1);else{int i=int(aInfo.x),j=int(aInfo.y);vMat=vec4(((i==8?uAct[8]*aInfo.z:0.)+(j==8?uAct[8]*aInfo.w:0.))/255.,(i<10?uAct[i]*aInfo.z:0.)/255.+(j<10?uAct[j]*aInfo.w:0.)/255.,((i==10?aInfo.z:0.)+(j==10?aInfo.w:0.))/255.,0);}}`
 
 const LIGHT = `
 uniform highp sampler2DShadow uShadow;uniform vec3 uKey;
@@ -105,26 +113,33 @@ vec3 tone(vec3 x){x=max(x,0.);x=x*(1.+x*.12)/(1.+x*.62);return mix(12.92*x,1.055
 const BODY = `#version 300 es
 precision highp float;precision highp sampler2DShadow;
 #define SPREAD 1.3
-in vec3 vPos,vNorm;in vec4 vShadow,vMat;uniform vec3 uEye,uRim,uFill;out vec4 o;${LIGHT}
-void main(){vec3 n=normalize(vNorm),v=normalize(uEye-vPos);vec3 alb;float ao=vMat.x,gloss=30.,spec=.17,rk=1.,em=0.;
-if(vMat.w<.5){float a=clamp(vMat.y,0.,1.);vec3 g=vec3(.082,.083,.096),d=vec3(.25,.032,.012),h=vec3(.95,.062,.010);alb=a<.5?mix(g,d,a*2.):mix(d,h,a*2.-1.);alb=mix(alb,vec3(.032,.032,.038),vMat.z);em=max(0.,a-.5)*.16;}
-else{int m=int(vMat.z+.5);alb=m==0?vec3(.42,.42,.43):m==1?vec3(.03,.03,.034):m==2?vec3(.055,.055,.062):m==3?vec3(.17,.17,.185):vec3(.62,.62,.60);gloss=m==0?90.:m==1?18.:40.;spec=m==0?.9:m==1?.12:.3;}
-ao*=smoothstep(-.02,.16,vPos.y+.5*max(n.y,0.))*.35+.65;
+in vec3 vPos,vNorm,vK0,vK1,vK2;in vec2 vUv;in vec4 vShadow,vMat;uniform vec3 uEye,uRim,uFill;uniform sampler2D uShape,uPaint;out vec4 o;${LIGHT}
+void main(){vec3 n,alb,v=normalize(uEye-vPos);float ao=1.,gloss=24.,spec=.10;
+if(vMat.w<.5){vec3 t=texture(uShape,vUv).xyz*2.-1.,q=texture(uPaint,vUv).xyz;n=normalize(vK0*t.x+vK1*t.y+vK2*t.z);ao=q.z;
+float l=q.x,a=clamp(vMat.y,0.,1.);a=a<.5?smoothstep(.12,.38,a)*.5:.5+.5*smoothstep(.6,.88,a);
+alb=vec3(.93,.96,1.)*pow(l,2.1);
+// Actieve spieren rood met zichtbare vezels; helpende spieren lichter.
+vec3 hot=mix(vec3(.17,.004,.003),vec3(.98,.105,.050),clamp(l*1.7,0.,1.)),warm=mix(vec3(.16,.035,.025),vec3(.86,.30,.21),clamp(l*1.6,0.,1.));
+alb=mix(alb,a>.5?mix(warm,hot,a*2.-1.):warm,q.y*min(1.,a*2.));
+// Bilspieren schijnen door de broek.
+if(l<.075){float g=vMat.x;alb=mix(alb,g>.6?vec3(.50,.022,.010):vec3(.17,.022,.014),smoothstep(.12,.45,g)*.92);}}
+else{n=normalize(vNorm);int m=int(vMat.z+.5);alb=m==0?vec3(.36,.37,.39):m==1?vec3(.03,.03,.034):m==2?vec3(.05,.052,.058):m==3?vec3(.13,.135,.15):vec3(.045,.046,.05);gloss=m==0?80.:m==1?18.:40.;spec=m==0?.7:m==1?.10:.2;}
+ao*=smoothstep(-.02,.16,vPos.y+.5*max(n.y,0.))*.3+.7;
 float nk=max(dot(n,uKey),0.),ks=nk>0.?shade(vShadow,.0022+.004*(1.-nk)):0.,nf=max(dot(n,uFill),0.),nr=max(dot(n,uRim),0.);
-vec3 c=alb*(vec3(2.5,2.45,2.4)*nk*ks+vec3(.30,.32,.38)*nf*ao+vec3(.20,.21,.25)*ao*(.55+.45*n.y)+vec3(1.5,1.55,1.75)*nr*ao);
-c+=spec*(pow(max(dot(n,normalize(uKey+v)),0.),gloss)*ks*.55+pow(max(dot(n,normalize(uRim+v)),0.),gloss)*ao*.6);
-float f=pow(1.-clamp(dot(n,v),0.,1.),3.5);c+=(vec3(.16,.17,.21)+alb*.35)*f*ao*rk*(.35+.65*clamp(dot(n,uRim)*.7+.5,0.,1.));
-o=vec4(tone(c+alb*em),1);}`
+vec3 c=alb*(vec3(2.05,2.0,1.95)*nk*ks+vec3(.42,.44,.50)*nf*ao+vec3(.62,.64,.68)*ao*(.62+.38*n.y)+vec3(.75,.78,.85)*nr*ao);
+c+=spec*(pow(max(dot(n,normalize(uKey+v)),0.),gloss)*ks*.6+pow(max(dot(n,normalize(uRim+v)),0.),gloss)*ao*.4);
+float f=pow(1.-clamp(dot(n,v),0.,1.),4.);c+=vec3(.10,.105,.115)*f*ao;
+o=vec4(tone(c),1);}`
 
 const FLOOR_V = `#version 300 es
 layout(location=0)in vec4 aPos;uniform mat4 uView,uLight;uniform vec3 uFloor;out vec3 vPos;out vec4 vShadow;
 void main(){vPos=vec3(uFloor.x+aPos.x*uFloor.z*2.6,0,uFloor.y+aPos.z*uFloor.z*2.6);vShadow=uLight*vec4(vPos,1);gl_Position=uView*vec4(vPos,1);}`
 const FLOOR_F = `#version 300 es
 precision highp float;precision highp sampler2DShadow;
-#define SPREAD 3.
+#define SPREAD 5.
 in vec3 vPos;in vec4 vShadow;uniform vec3 uFloor;uniform vec3 uBack;out vec4 o;${LIGHT}
-void main(){vec2 d=(vPos.xz-uFloor.xy)/uFloor.z;float g=exp(-dot(d,d)*1.5);g*=1.-smoothstep(1.6,2.5,length(d));float s=shade(vShadow,.001);
-o=vec4(tone(uBack*(1.-(1.-s)*.5*g)+vec3(.030,.030,.034)*g*(.25+.75*s)),1);}`
+void main(){vec2 d=(vPos.xz-uFloor.xy)/uFloor.z;float g=1.-smoothstep(.9,2.2,length(d));float s=shade(vShadow,.001);
+o=vec4(uBack*(1.-(1.-s)*.15*g),1);}`
 const DEPTH_F = `#version 300 es
 precision highp float;out vec4 o;void main(){o=vec4(1);}`
 
@@ -168,17 +183,28 @@ function createStage(gl: WebGL2RenderingContext, body: Model): (motion: Loaded) 
   const buffer = (target: number, content: BufferSource) => { const b = gl.createBuffer(); gl.bindBuffer(target, b); gl.bufferData(target, content, gl.STATIC_DRAW); return b }
   const attribute = (slot: number, size: number, type: number, normal: boolean, offset = 0) => { gl.enableVertexAttribArray(slot); gl.vertexAttribPointer(slot, size, type, normal, 0, offset) }
 
-  // Lichaam: punten, richtingen, botten, gewichten en spieren staan achter elkaar in het bestand.
+  // Lichaam: punten, plek op de textuur, botten, gewichten en spieren staan achter elkaar in het bestand.
   const n = body.verts
   const bodyArray = gl.createVertexArray()
   gl.bindVertexArray(bodyArray)
   buffer(gl.ARRAY_BUFFER, new Uint8Array(body.body, body.at, n * 24))
   attribute(0, 4, gl.SHORT, true, 0)
-  attribute(1, 4, gl.BYTE, true, n * 8)
+  attribute(1, 2, gl.UNSIGNED_SHORT, true, n * 8)
   gl.enableVertexAttribArray(2); gl.vertexAttribIPointer(2, 4, gl.UNSIGNED_BYTE, 0, n * 12)
   attribute(3, 4, gl.UNSIGNED_BYTE, true, n * 16)
   attribute(4, 4, gl.UNSIGNED_BYTE, false, n * 20)
   buffer(gl.ELEMENT_ARRAY_BUFFER, new Uint8Array(body.body, body.at + n * 24))
+  const surface = (unit: number, image: ImageBitmap) => {
+    gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, gl.RGB, gl.UNSIGNED_BYTE, image)
+    gl.generateMipmap(gl.TEXTURE_2D)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LOD, 4)
+    const sharp = gl.getExtension('EXT_texture_filter_anisotropic')
+    if (sharp) gl.texParameteri(gl.TEXTURE_2D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 4)
+  }
+  surface(2, body.shape); surface(3, body.paint)
+  gl.activeTexture(gl.TEXTURE0)
   const floorArray = gl.createVertexArray()
   gl.bindVertexArray(floorArray)
   buffer(gl.ARRAY_BUFFER, new Float32Array([-1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0, 1])); attribute(0, 3, gl.FLOAT, false)
@@ -252,7 +278,7 @@ function createStage(gl: WebGL2RenderingContext, body: Model): (motion: Loaded) 
       const figure = (p: typeof main, cam: number[]) => {
         gl.useProgram(p.p)
         gl.uniform1i(p.at('uBones'), 0); gl.uniformMatrix4fv(p.at('uView'), false, cam); gl.uniformMatrix4fv(p.at('uLight'), false, light); gl.uniform1fv(p.at('uAct'), act)
-        if (p === main) { gl.uniform1i(p.at('uShadow'), 1); gl.uniform3fv(p.at('uKey'), key); gl.uniform3fv(p.at('uRim'), rim); gl.uniform3fv(p.at('uFill'), fill); gl.uniform3fv(p.at('uEye'), eye) }
+        if (p === main) { gl.uniform1i(p.at('uShadow'), 1); gl.uniform1i(p.at('uShape'), 2); gl.uniform1i(p.at('uPaint'), 3); gl.uniform3fv(p.at('uKey'), key); gl.uniform3fv(p.at('uRim'), rim); gl.uniform3fv(p.at('uFill'), fill); gl.uniform3fv(p.at('uEye'), eye) }
         gl.uniform1i(p.at('uGear'), 0); gl.bindVertexArray(bodyArray)
         for (const [offset, count] of parts) gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, offset)
         if (gear.index.length) { gl.uniform1i(p.at('uGear'), 1); gl.bindVertexArray(gearArray); gl.drawElements(gl.TRIANGLES, gear.index.length, gl.UNSIGNED_INT, 0) }
@@ -262,10 +288,10 @@ function createStage(gl: WebGL2RenderingContext, body: Model): (motion: Loaded) 
       gl.bindFramebuffer(gl.FRAMEBUFFER, shadowBuffer); gl.viewport(0, 0, SHADOW, SHADOW); gl.clear(gl.DEPTH_BUFFER_BIT)
       figure(depth, light)
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, Math.round(width * ratio), Math.round(height * ratio))
-      gl.clearColor(17 / 255, 17 / 255, 19 / 255, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+      gl.clearColor(...PAPER, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, shadowTexture)
       gl.useProgram(ground.p); gl.uniform1i(ground.at('uShadow'), 1); gl.uniformMatrix4fv(ground.at('uView'), false, camera); gl.uniformMatrix4fv(ground.at('uLight'), false, light)
-      gl.uniform3fv(ground.at('uFloor'), head.floor); gl.uniform3f(ground.at('uBack'), 0.0056, 0.0056, 0.0065)
+      gl.uniform3fv(ground.at('uFloor'), head.floor); gl.uniform3f(ground.at('uBack'), ...PAPER)
       gl.bindVertexArray(floorArray); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
       figure(main, camera)
       gl.bindVertexArray(null)

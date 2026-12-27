@@ -178,6 +178,8 @@ export const t = {
     noDay: 'Geen sportdag gepland', openTitle: 'Nog open', openStart: 'Start', openLabel: (name: string) => `Start ${name}`,
   },
 
+  log: { title: 'Wat heb je gedaan?', done: 'Gedaan', doneTitle: 'Gedaan', edit: 'Tik op een set om hem te verbeteren.', setsLeft: 'Sets die nog open staan' },
+
   workout: {
     done: 'Set klaar', warmupDone: 'Opwarmset klaar', chooseWeight: 'Kies gewicht', chooseBand: 'Kies band', saved: 'Opgeslagen',
     setOf: (n: number, total: number) => `Set ${n} van ${total}`, warmup: 'Opwarmset', warmupOff: 'Terug naar werkset', warmupHint: 'Telt niet mee in volume, records of adviezen.',

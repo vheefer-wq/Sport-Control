@@ -1,0 +1,25 @@
+<!doctype html><canvas id="c"></canvas><script type="module">
+// Maakt stilstaande beelden met dezelfde tekenmodule als de app. De klok loopt met de hand.
+import { showFigure } from '/src/ui/figure3d.ts'
+let queue = []
+window.requestAnimationFrame = (f) => { queue.push(f); return queue.length }
+window.cancelAnimationFrame = () => { queue = [] }
+window.IntersectionObserver = class { observe() {} disconnect() {} }
+window.foto = async (id, end, w, h, out, zoom) => {
+  const canvas = document.createElement('canvas')
+  canvas.style.cssText = 'width:8px;height:8px;display:block'
+  document.body.replaceChildren(canvas)
+  const m = h * (zoom - 1) / 2
+  const figure = await showFigure(canvas, '/oefeningen/', id, { playing: true, area: () => (canvas.clientHeight > 20 ? { top: -m, bottom: -m } : { top: 0, bottom: 0 }), onLost() {}, signal: new AbortController().signal })
+  let t = 1000
+  const step = () => { const now = queue; queue = []; for (const f of now) f(t); t += 60 }
+  for (let i = 0; i < (end ? 31 : 0); i++) step()
+  canvas.style.width = w + 'px'; canvas.style.height = h + 'px'
+  step()
+  const small = document.createElement('canvas'); small.width = out; small.height = Math.round(out * h / w)
+  const ctx = small.getContext('2d'); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(canvas, 0, 0, small.width, small.height)
+  const data = small.toDataURL('image/webp', 0.86)
+  figure.destroy()
+  return data
+}
+</script>

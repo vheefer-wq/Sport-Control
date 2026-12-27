@@ -9,12 +9,13 @@ import { Button, Sheet, Stepper } from '../ui/controls.tsx'
 import { ExerciseMedia } from '../ui/ExerciseMedia.tsx'
 import { mediaFor } from '../data/media.ts'
 import { go } from '../ui/router.ts'
+import { LogExercise } from './LogExercise.tsx'
 import { ReplacePanel, TechniqueList } from './exerciseParts.tsx'
 
-interface Props { exerciseId: string; inWorkout: string[]; dayId?: string; plannedUid?: string; onClose: () => void }
+interface Props { exerciseId: string; inWorkout: string[]; dayId?: string; plannedUid?: string; /** Waar het resultaat bij hoort; leeg als deze oefening nu niet aan de beurt is. */ log?: { dayId: string; uid: string }; onClose: () => void }
 
 /** Alles over één oefening: beeld, techniek, instellingen en vervangen. */
-export function ExerciseSheet({ exerciseId, inWorkout, dayId, plannedUid, onClose }: Props) {
+export function ExerciseSheet({ exerciseId, inWorkout, dayId, plannedUid, log, onClose }: Props) {
   const { profile, prefs } = useAppData()
   const [replacing, setReplacing] = useState(false)
   const e = getExercise(exerciseId)
@@ -41,6 +42,7 @@ export function ExerciseSheet({ exerciseId, inWorkout, dayId, plannedUid, onClos
   return (
     <Sheet title={e.name} onClose={onClose}>
       <ExerciseMedia exercise={e} variant="hero" className="-mx-5 mb-5 aspect-[4/3]" />
+      {log && <LogExercise exerciseId={exerciseId} {...log} onDone={onClose} />}
       {mediaFor(e) && (
         <div className="mb-5 flex items-center gap-5">
           <BodyMap primary={[e.primary]} secondary={e.secondary} className="h-[132px]" />

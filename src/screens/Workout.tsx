@@ -12,12 +12,11 @@ import { adviceText, t } from '../i18n/nl.ts'
 import { Button, Confirm, IconButton, Numpad, Sheet } from '../ui/controls.tsx'
 import { beep, unlockAudio, useNow, useWakeLock, vibrate } from '../ui/device.ts'
 import { ExerciseMedia } from '../ui/ExerciseMedia.tsx'
-import { mediaFor } from '../data/media.ts'
 import { Icon } from '../ui/icons.tsx'
 import { go } from '../ui/router.ts'
 import { MuscleGroups, ReplacePanel, TechniqueList } from './exerciseParts.tsx'
 import { NumberDial } from './NumberDial.tsx'
-import { SetEditor } from './SetEditor.tsx'
+import { SetChips, SetEditor } from './SetEditor.tsx'
 
 interface RecordMoment { exercise: Exercise; kind: RecordKind; weight: number; reps: number }
 
@@ -67,7 +66,7 @@ export function Workout({ session }: { session: Session }) {
 function TopBar({ session, onOverview }: { session: Session; onOverview: () => void }) {
   const position = session.entries.findIndex((e) => e.uid === session.currentUid)
   return (
-    <header className="absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-bg/85 to-transparent pt-safe">
+    <header className="absolute inset-x-0 top-0 z-10 bg-bg pt-safe">
       <div className="flex gap-1 px-4 pt-2" aria-hidden="true">
         {session.entries.map((e) => <span key={e.uid} className={`h-1 flex-1 rounded-full transition-colors duration-300 ${e.status === 'klaar' ? 'bg-ink' : e.uid === session.currentUid ? 'bg-muted' : 'bg-body'}`} />)}
       </div>
@@ -140,10 +139,9 @@ function Station({ session, entry, sets, onRecord }: { session: Session; entry: 
 
   return (
     <>
-      <ExerciseMedia exercise={exercise} variant="hero" compactWhenShort className={`min-h-[96px] w-full flex-1 ${mediaFor(exercise) ? '' : 'pt-[calc(56px+var(--safe-top))]'}`} />
+      <ExerciseMedia exercise={exercise} variant="hero" compactWhenShort className="mt-[calc(62px+var(--safe-top))] min-h-[64px] w-full flex-1 short:min-h-[52px]" />
       <div className="relative shrink-0 px-5">
-        {mediaFor(exercise) && <div className="pointer-events-none absolute inset-x-0 bottom-full h-14 bg-gradient-to-t from-bg to-transparent" />}
-        <div className={`relative flex items-end justify-between gap-2 ${mediaFor(exercise) ? '-mt-7' : 'mt-2'}`}>
+        <div className="relative mt-3 flex items-end justify-between gap-2">
           <button type="button" onClick={() => setMenu('techniek')} className="press min-w-0 flex-1 py-1 text-left" aria-label={`${exercise.name}. ${t.workout.technique}`}>
             <h1 className="title text-[clamp(24px,7vw,28px)] [overflow-wrap:anywhere]">{exercise.name}</h1>
             <p className="label mt-1"><span className="text-ink">{t.muscle(exercise.primary)}</span>{t.helping(exercise) && `, ${t.helping(exercise)}`}</p>
@@ -325,23 +323,6 @@ export function SetsByEntry({ session, sets }: { session: Session; sets: SetLog[
       const exercise = getExercise(e.exerciseId)
       return <li key={e.uid}><h4 className="mb-2 font-[680]">{exercise.name}</h4><SetChips exercise={exercise} sets={sets.filter((s) => s.entryUid === e.uid)} /></li>
     }} />
-  )
-}
-
-function SetChips({ exercise, sets }: { exercise: Exercise; sets: SetLog[] }) {
-  const [editing, setEditing] = useState<{ set: SetLog; index: number } | null>(null)
-  return (
-    <div className="flex flex-wrap gap-1.5">
-      {sets.map((s) => {
-        const n = sets.filter((x) => x.kind === s.kind && x.doneAt <= s.doneAt).length
-        const text = t.setShort(exercise, s.weight, s.reps)
-        return (
-          <button key={s.id} type="button" onClick={() => setEditing({ set: s, index: n })} aria-label={`${s.kind === 'opwarm' ? t.workout.editWarmup : t.workout.editSet(n)}: ${text}`}
-            className={`press min-h-12 rounded-full bg-raised px-4 text-[15px] font-[650] ${s.kind === 'opwarm' ? 'text-muted' : ''}`}>{s.kind === 'opwarm' && `${t.workout.warmupShort} `}{text}</button>
-        )
-      })}
-      {editing && <SetEditor set={editing.set} index={editing.index} onClose={() => setEditing(null)} />}
-    </div>
   )
 }
 

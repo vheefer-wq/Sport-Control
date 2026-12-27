@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { dayMinutes } from '../data/actions.ts'
 import { getExercise } from '../data/exercises.ts'
-import { actions, useAdvices, useAppData } from '../data/hooks.ts'
+import { actions, useAdvices, useAppData, useSets } from '../data/hooks.ts'
 import { daysBetween, weekdayOf } from '../engine/dates.ts'
 import { configFor } from '../engine/progression.ts'
 import { buildSchedule, openTrainings } from '../engine/schedule.ts'
@@ -40,6 +40,8 @@ export function Today() {
   const advices = useAdvices(items.map((i) => i.id))
   const primary = [...new Set(items.map((i) => getExercise(i.id).primary))] as BodyPart[]
   const secondary = [...new Set(items.flatMap((i) => getExercise(i.id).secondary))].filter((m) => !primary.includes(m))
+
+  const logged = useSets({ sessionId: active?.id ?? 'geen' })
 
   const missed = active ? [] : openTrainings(program, sessions, today)
 
@@ -106,7 +108,7 @@ export function Today() {
             return (
               <ExerciseRow key={item.uid} exercise={e} onClick={() => setOpen(item.uid)} label={`${e.name}, ${t.exercise.plan(e, item.config.sets, item.config.repMin, item.config.repMax)}`}
                 trailing={active ? item.status === 'klaar' && <Icon name="check" /> : swapButton(item.uid)}
-                meta={<>{t.exercise.plan(e, item.config.sets, item.config.repMin, item.config.repMax)}{showWeight && <span className="text-ink">, {t.weight(e, advice!.weight!)}</span>}{item.once && <span className="block">{t.today.once}</span>}{item.status === 'overgeslagen' && <span className="block">{t.workout.skipped}</span>}</>} />
+                meta={item.status === 'klaar' && logged ? <span className="text-ink">{t.setsSummary(e, logged.filter((s) => s.entryUid === item.uid && s.kind === 'werk'))}</span> : <>{t.exercise.plan(e, item.config.sets, item.config.repMin, item.config.repMax)}{showWeight && <span className="text-ink">, {t.weight(e, advice!.weight!)}</span>}{item.once && <span className="block">{t.today.once}</span>}{item.status === 'overgeslagen' && <span className="block">{t.workout.skipped}</span>}</>} />
             )
           }} />
       </section>
@@ -114,7 +116,7 @@ export function Today() {
       {moving && <MoveSheet {...moving} onClose={() => setMoving(null)} />}
       {open && (() => {
         const item = items.find((i) => i.uid === open)
-        return item && <ExerciseSheet exerciseId={item.id} dayId={active ? undefined : day.id} plannedUid={active ? undefined : item.uid} inWorkout={items.map((i) => i.id)} onClose={() => setOpen(null)} />
+        return item && <ExerciseSheet exerciseId={item.id} dayId={active ? undefined : day.id} plannedUid={active ? undefined : item.uid} log={{ dayId: active?.dayId ?? day.id, uid: item.uid }} inWorkout={items.map((i) => i.id)} onClose={() => setOpen(null)} />
       })()}
     </main>
   )
