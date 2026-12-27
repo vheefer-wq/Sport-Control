@@ -1,5 +1,5 @@
 import { allMuscles, defaultDuration } from '../engine/duration.ts'
-import { generateProgram } from '../engine/generator.ts'
+import { generateProgram, proposeDayMuscles } from '../engine/generator.ts'
 import { toISO } from '../engine/dates.ts'
 import type { ExercisePrefs, Muscle, Profile, Program } from '../engine/types.ts'
 import { dayMinutes } from './actions.ts'
@@ -7,6 +7,23 @@ import { DEFAULT_STEPS, PRESETS } from './equipment.ts'
 import { EXERCISES } from './exercises.ts'
 
 export const defaultCount = (days: number): number => (days <= 3 ? 1 : 2)
+
+/** Hoe minder spiergroepen op een dag, hoe meer oefeningen per spiergroep. */
+function countFor({ trainingDays, dayMuscles }: Profile): number {
+  if (!dayMuscles) return defaultCount(trainingDays.length)
+  const most = Math.max(0, ...trainingDays.map((d) => dayMuscles[d]?.length ?? 0))
+  return most >= 6 ? 1 : most >= 3 ? 2 : 3
+}
+
+/** Houdt de zelf gekozen spiergroepen gelijk met de sportdagen. Een nieuwe dag krijgt een voorstel. */
+export function syncDayMuscles(profile: Profile, keep = true): Profile {
+  if (!profile.dayMuscles) return profile
+  const proposal = proposeDayMuscles(profile.trainingDays)
+  return { ...profile, dayMuscles: keep ? Object.fromEntries(profile.trainingDays.map((d) => [d, profile.dayMuscles?.[d] ?? proposal[d]])) : proposal }
+}
+
+/** Elke sportdag heeft minstens één spiergroep. */
+export const daysComplete = (p: Profile): boolean => p.trainingDays.length > 0 && (!p.dayMuscles || p.trainingDays.every((d) => (p.dayMuscles?.[d]?.length ?? 0) > 0))
 
 /** Schema zoals het met deze keuzes zou worden, zonder iets op te slaan. */
 export const previewProgram = (profile: Profile, prefs: ExercisePrefs[] = []): Program =>
@@ -19,13 +36,14 @@ export function measureLongest(profile: Profile, prefs: ExercisePrefs[], perMusc
 
 export function defaultProfile(): Profile {
   return {
-    id: 'profiel', createdAt: Date.now(), trainingDays: [0, 2, 4], experience: 'beginner', equipment: PRESETS.sportschool, perMuscle: allMuscles(1),
+    id: 'profiel', createdAt: Date.now(), trainingDays: [0, 2, 4], experience: 'beginner', equipment: PRESETS.sportschool, perMuscle: allMuscles(1), dayMuscles: null, repRange: null,
     maxMinutes: 60, loadSteps: DEFAULT_STEPS, sets: 3, restCompound: 150, restIsolation: 75, sound: true, vibration: true, keepAwake: true,
   }
 }
 
 /** Vult keuzes in die de gebruiker nog niet zelf heeft gemaakt. */
-export function withDefaults(profile: Profile, touched: { counts: boolean; duration: boolean }): Profile {
-  const next = touched.counts ? profile : { ...profile, perMuscle: allMuscles(defaultCount(profile.trainingDays.length)) }
+export function withDefaults(profile: Profile, touched: { muscles?: boolean; counts: boolean; duration: boolean }): Profile {
+  const synced = syncDayMuscles(profile, touched.muscles)
+  const next = touched.counts ? synced : { ...synced, perMuscle: allMuscles(countFor(synced)) }
   return touched.duration ? next : { ...next, maxMinutes: defaultDuration(measureLongest(next, [])) }
 }

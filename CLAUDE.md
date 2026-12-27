@@ -91,6 +91,9 @@ Gebruik: telefoon, in de sportschool, één hand, weinig aandacht, soms geen int
 - **Wijzigen van dagen, apparaten of aantallen** bouwt het schema opnieuw op, met behoud van hoofdoefeningen die nog kunnen. Bij eigen aanpassingen vraagt de app eerst bevestiging.
 - **Privé en openbaar gescheiden**: de privébuild staat in `dist-prive/`, zodat `dist/` altijd veilig te publiceren is.
 - **Online via GitHub Pages** (`.github/workflows/pages.yml`), alleen de openbare build. De repository is openbaar bedoeld: nooit externe foto's, sleutels of persoonlijke gegevens committen.
+- **Spiergroepen per dag**: de gebruiker kiest zelf (`profile.dayMuscles`), vooraf ingevuld met het voorstel van de app. Zo'n training hoort bij een vaste dag en schuift niet door; wat gemist is, staat die week onder "Nog open deze week". Met "App kiest" (`null`) geldt de indeling en doorlopende rij hierboven.
+- **Herhalingen**: `profile.repRange` geldt voor alle oefeningen behalve die op tijd; een instelling per oefening gaat voor. `null` is het passende bereik per oefening.
+- **Onboarding**: preset en apparaten staan op één scherm, zodat het met de vraag over spiergroepen bij 8 tikken blijft.
 - **Lage schermen** (tot 720 px hoog) tonen in de training geen techniekpunten naast het beeld; die staan onder Techniek.
 - **Zin bovenaan Voortgang** kiest liever een samengestelde oefening dan een isolatieoefening.
 - **TypeScript 5.9** in plaats van 7, omdat typescript-eslint 7 nog niet ondersteunt. Playwright staat vast op 1.63 vanwege de browser in de ontwikkelomgeving.

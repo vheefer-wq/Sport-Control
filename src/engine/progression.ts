@@ -8,10 +8,11 @@ export const STALL_SESSIONS = 4
 export const repStep = (exercise: Exercise): number => (exercise.metric === 'seconden' ? 5 : 1)
 
 export function configFor(exercise: Exercise, profile: Profile, prefs?: ExercisePrefs): ExerciseConfig {
+  const range = exercise.metric === 'herhalingen' ? profile.repRange : null
   return {
     sets: prefs?.sets ?? profile.sets,
-    repMin: prefs?.repMin ?? exercise.repMin,
-    repMax: prefs?.repMax ?? exercise.repMax,
+    repMin: prefs?.repMin ?? range?.min ?? exercise.repMin,
+    repMax: prefs?.repMax ?? range?.max ?? exercise.repMax,
     restSec: prefs?.restSec ?? (exercise.type === 'samengesteld' ? profile.restCompound : profile.restIsolation),
   }
 }

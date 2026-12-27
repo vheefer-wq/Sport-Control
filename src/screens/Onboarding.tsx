@@ -1,26 +1,26 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useState, type ReactNode } from 'react'
 import { dayMinutes } from '../data/actions.ts'
-import { defaultProfile, previewProgram, withDefaults } from '../data/defaults.ts'
+import { daysComplete, defaultProfile, previewProgram, withDefaults } from '../data/defaults.ts'
 import { actions } from '../data/hooks.ts'
 import type { Profile } from '../engine/types.ts'
 import { t } from '../i18n/nl.ts'
-import { BodyMap } from '../ui/BodyMap.tsx'
+import { bestView, BodyMap } from '../ui/BodyMap.tsx'
 import { Button, IconButton } from '../ui/controls.tsx'
 import { requestPersistence } from '../ui/device.ts'
 import { go } from '../ui/router.ts'
-import { CountsStep, DaysStep, DurationStep, EquipmentStep, ExperienceStep, PresetStep } from './profileSteps.tsx'
+import { CountsStep, DaysStep, DurationStep, ExperienceStep, MusclesStep, PlaceStep } from './profileSteps.tsx'
 
 const TOTAL = 7
 
 export function Onboarding() {
   const [step, setStep] = useState(0)
-  const [profile, setProfile] = useState<Profile>(defaultProfile)
-  const [touched, setTouched] = useState({ counts: false, duration: false })
+  const [profile, setProfile] = useState<Profile>(() => withDefaults({ ...defaultProfile(), dayMuscles: {} }, { counts: false, duration: false }))
+  const [touched, setTouched] = useState({ muscles: false, counts: false, duration: false })
   const [saving, setSaving] = useState(false)
 
   const change = (patch: Partial<Profile>) => {
-    const marks = { counts: touched.counts || 'perMuscle' in patch, duration: touched.duration || 'maxMinutes' in patch }
+    const marks = { muscles: touched.muscles || 'dayMuscles' in patch, counts: touched.counts || 'perMuscle' in patch, duration: touched.duration || 'maxMinutes' in patch }
     setTouched(marks)
     setProfile((p) => withDefaults({ ...p, ...patch }, marks))
   }
@@ -36,9 +36,9 @@ export function Onboarding() {
   const screens = [
     null,
     step_(o.days, o.daysHint, <DaysStep {...props} />),
+    step_(o.muscles, o.musclesHint, <MusclesStep {...props} />),
     step_(o.experience, o.experienceHint, <ExperienceStep {...props} />),
-    step_(o.preset, o.presetHint, <PresetStep {...props} />),
-    step_(o.equipment, o.equipmentHint, <EquipmentStep {...props} />),
+    step_(o.equipment, o.equipmentHint, <PlaceStep {...props} />),
     step_(o.counts, o.countsHint, <CountsStep {...props} />),
     step_(o.duration, o.durationHint, <DurationStep {...props} />),
     step_(o.week, o.weekHint, step === TOTAL ? <WeekPreview profile={profile} /> : null),
@@ -82,7 +82,7 @@ export function Onboarding() {
         </motion.div>
       </AnimatePresence>
       <footer className="sticky bottom-0 bg-gradient-to-t from-bg from-75% to-transparent px-5 pt-6 pb-[calc(20px+var(--safe-bottom))]">
-        <Button variant="primary" size="lg" disabled={profile.trainingDays.length === 0 || saving} onClick={() => (last ? void finish() : setStep(step + 1))}>{last ? o.finish : t.next}</Button>
+        <Button variant="primary" size="lg" disabled={(step === 1 ? profile.trainingDays.length === 0 : !daysComplete(profile)) || saving} onClick={() => (last ? void finish() : setStep(step + 1))}>{last ? o.finish : t.next}</Button>
       </footer>
     </main>
   )
@@ -94,14 +94,14 @@ function WeekPreview({ profile }: { profile: Profile }) {
   return (
     <ul>
       {([0, 1, 2, 3, 4, 5, 6] as const).map((d) => {
-        const day = profile.trainingDays.includes(d) ? program.days[index++ % program.days.length] : undefined
+        const day = profile.trainingDays.includes(d) ? (program.days.find((x) => x.weekday === d) ?? program.days[index++ % program.days.length]) : undefined
         return (
           <li key={d} className="flex min-h-[64px] items-center gap-4">
             <span className={`title w-9 text-[18px] ${day ? '' : 'text-muted'}`}>{t.weekdayShort(d)}</span>
             {day ? (
               <span className="flex-1"><span className="title block text-[22px]">{t.dayName(day)}</span><span className="label">{t.exercises(day.exercises.length)}, {t.about(dayMinutes(day, profile, []))}</span></span>
             ) : <span className="flex-1 text-muted">{t.schema.rest}</span>}
-            {day && <BodyMap primary={day.muscles} view="voor" className="h-[60px]" label="" />}
+            {day && <BodyMap primary={day.muscles} view={bestView(day.muscles)} className="h-[60px]" label="" />}
           </li>
         )
       })}

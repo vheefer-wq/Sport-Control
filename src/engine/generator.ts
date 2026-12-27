@@ -1,6 +1,7 @@
-import type { DayKind, Exercise, ExercisePrefs, Experience, Equipment, ISODate, Muscle, Pattern, PlannedExercise, Profile, Program, ProgramDay } from './types.ts'
+import { MUSCLES } from './types.ts'
+import type { DayKind, Exercise, ExercisePrefs, Experience, Equipment, ISODate, Muscle, Pattern, PlannedExercise, Profile, Program, ProgramDay, Weekday } from './types.ts'
 
-type DaySpec = { kind: DayKind; variant: string | null; index: number; muscles: Muscle[] }
+type DaySpec = { kind: DayKind; variant: string | null; index: number; muscles: Muscle[]; weekday?: Weekday }
 
 const UPPER: Muscle[] = ['borst', 'rug', 'schouders', 'biceps', 'triceps']
 const LOWER: Muscle[] = ['quadriceps', 'hamstrings', 'billen', 'kuiten', 'buik']
@@ -34,6 +35,21 @@ export function splitFor(daysPerWeek: number): DaySpec[] {
     { kind: 'benen', variant: String(index + 1), index, muscles: LOWER },
   ])
 }
+
+/** Grote spiergroepen kiezen eerst een beweging. */
+const PICK_ORDER: Muscle[] = ['quadriceps', 'borst', 'rug', 'hamstrings', 'schouders', 'billen', 'triceps', 'biceps', 'kuiten', 'buik']
+
+/** Voorstel voor zelf in te delen dagen, gelijk aan wat de app zelf zou kiezen. */
+export function proposeDayMuscles(trainingDays: Weekday[]): Partial<Record<Weekday, Muscle[]>> {
+  const split = splitFor(trainingDays.length)
+  return Object.fromEntries(trainingDays.map((d, i) => [d, MUSCLES.filter((m) => split[i % split.length]!.muscles.includes(m))]))
+}
+
+const ownSplit = (trainingDays: Weekday[], chosen: Partial<Record<Weekday, Muscle[]>>): DaySpec[] =>
+  trainingDays.flatMap((weekday): DaySpec[] => {
+    const muscles = PICK_ORDER.filter((m) => chosen[weekday]?.includes(m))
+    return muscles.length === 0 ? [] : [{ kind: 'eigen', variant: null, index: 0, muscles, weekday }]
+  })
 
 /** Volgorde van bewegingen per spiergroep, per variant. De eerste krijgt voorrang. */
 const PATTERNS: Record<Muscle, Pattern[][]> = {
@@ -82,15 +98,17 @@ export function sortWorkout<T extends { exerciseId: string }>(items: T[], find: 
 
 export interface GeneratorInput {
   library: Exercise[]
-  profile: Pick<Profile, 'trainingDays' | 'equipment' | 'experience' | 'perMuscle'>
+  profile: Pick<Profile, 'trainingDays' | 'equipment' | 'experience' | 'perMuscle' | 'dayMuscles'>
   prefs?: ExercisePrefs[]
   block?: number
   blockStart: ISODate
+  /** Een gewijzigde vaste dag geldt vanaf vandaag. */
+  today?: ISODate
   /** Vorig schema: hoofdoefeningen die nog kunnen blijven staan. */
   previous?: Program | null
 }
 
-export function generateProgram({ library, profile, prefs = [], block = 0, blockStart, previous }: GeneratorInput): Program {
+export function generateProgram({ library, profile, prefs = [], block = 0, blockStart, today = blockStart, previous }: GeneratorInput): Program {
   const byId = new Map(library.map((e) => [e.id, e]))
   const pref = new Map(prefs.map((p) => [p.exerciseId, p]))
   const allowed = library.filter((e) => canDo(e, profile.equipment) && !pref.get(e.id)?.excluded)
@@ -111,8 +129,12 @@ export function generateProgram({ library, profile, prefs = [], block = 0, block
     }
   }
 
-  const days = splitFor(profile.trainingDays.length).map((spec): ProgramDay => {
-    const id = `${spec.kind}${spec.variant ? `-${spec.variant.toLowerCase()}` : ''}`
+  /** Bij eigen dagen krijgt een spiergroep die vaker terugkomt telkens andere bewegingen voorop. */
+  const turns = new Map<Muscle, number>()
+  const own = profile.dayMuscles ? ownSplit(profile.trainingDays, profile.dayMuscles) : []
+  const fixed = own.length > 0
+  const days = (fixed ? own : splitFor(profile.trainingDays.length)).map((spec): ProgramDay => {
+    const id = fixed ? `eigen-${spec.weekday}` : `${spec.kind}${spec.variant ? `-${spec.variant.toLowerCase()}` : ''}`
     const before = previous?.days.find((d) => d.id === id)
     const picked: Exercise[] = []
     const exercises: PlannedExercise[] = []
@@ -121,7 +143,9 @@ export function generateProgram({ library, profile, prefs = [], block = 0, block
     for (const muscle of spec.muscles) {
       const wanted = profile.perMuscle[muscle]
       const orders = PATTERNS[muscle]
-      const order = orders[spec.index % orders.length]!
+      const turn = fixed ? (turns.get(muscle) ?? 0) : spec.index
+      turns.set(muscle, turn + 1)
+      const order = orders[turn % orders.length]!
       let found = 0
       // Eerst op niveau; alleen als er te weinig is, ook moeilijkere oefeningen.
       for (const level of [maxLevel, 3]) {
@@ -144,15 +168,18 @@ export function generateProgram({ library, profile, prefs = [], block = 0, block
       if (found < wanted) shortages.push({ muscle, wanted, found })
     }
     for (const p of picked) used.add(p.id)
-    return { id, kind: spec.kind, variant: spec.variant, muscles: spec.muscles, shortages, exercises: sortWorkout(exercises, (x) => byId.get(x)!) }
+    const day: ProgramDay = { id, kind: spec.kind, variant: spec.variant, muscles: spec.muscles, shortages, exercises: sortWorkout(exercises, (x) => byId.get(x)!) }
+    if (spec.weekday === undefined) return day
+    return { ...day, weekday: spec.weekday, since: before?.since && before.muscles.join() === spec.muscles.join() ? before.since : today }
   })
 
   const ids = days.map((d) => d.id)
   const sameSplit = previous && previous.queue.length === ids.length && previous.queue.every((q) => ids.includes(q))
+  const sameMode = previous?.days.some((d) => d.weekday !== undefined) === fixed
   return {
     id: 'huidig', block, blockStart, days,
     queue: sameSplit ? [...previous.queue] : ids,
-    dayOverrides: previous?.dayOverrides ?? {},
+    dayOverrides: sameMode ? previous!.dayOverrides : {},
     edited: false,
   }
 }

@@ -61,3 +61,6 @@ export function moveItem<T>(items: T[], index: number, delta: -1 | 1): T[] {
 /** Resterende rust in seconden, altijd berekend uit het eindtijdstip. */
 export const restRemaining = (endsAt: number | null, now: number): number =>
   endsAt === null ? 0 : Math.max(0, Math.ceil((endsAt - now) / 1000))
+
+/** Hoe de training heette toen hij werd gedaan, ook als het schema daarna is gewijzigd. */
+export const dayOfSession = (s: Pick<Session, 'dayKind' | 'dayVariant' | 'dayMuscles'>) => ({ kind: s.dayKind, variant: s.dayVariant, muscles: s.dayMuscles })

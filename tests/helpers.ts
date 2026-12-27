@@ -6,7 +6,7 @@ import type { ExerciseSession, Profile } from '../src/engine/types.ts'
 export const NOW = new Date(2026, 5, 15, 12).getTime()
 
 export const profile = (over: Partial<Profile> = {}): Profile => ({
-  id: 'profiel', createdAt: NOW, trainingDays: [0, 2, 4], experience: 'gemiddeld', equipment: PRESETS.sportschool, perMuscle: allMuscles(1),
+  id: 'profiel', createdAt: NOW, trainingDays: [0, 2, 4], experience: 'gemiddeld', equipment: PRESETS.sportschool, perMuscle: allMuscles(1), dayMuscles: null, repRange: null,
   maxMinutes: 60, loadSteps: DEFAULT_STEPS, sets: 3, restCompound: 150, restIsolation: 75, sound: true, vibration: true, keepAwake: true, ...over,
 })
 

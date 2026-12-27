@@ -2,6 +2,7 @@
 import { fromISO, weekdayOf } from '../engine/dates.ts'
 import type { FitSuggestion } from '../engine/duration.ts'
 import type { Insight, RecordKind } from '../engine/stats.ts'
+import { MUSCLES } from '../engine/types.ts'
 import type { Advice, DayKind, Equipment, Exercise, Experience, ISODate, Load, Muscle, Reason, Weekday } from '../engine/types.ts'
 
 const decimal = new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 2 })
@@ -15,7 +16,7 @@ const muscles: Record<Muscle, string> = {
   borst: 'Borst', rug: 'Rug', schouders: 'Schouders', biceps: 'Biceps', triceps: 'Triceps', quadriceps: 'Quadriceps',
   hamstrings: 'Hamstrings', billen: 'Billen', kuiten: 'Kuiten', buik: 'Buik',
 }
-const kinds: Record<DayKind, string> = { fullbody: 'Full body', boven: 'Boven', onder: 'Onder', push: 'Push', pull: 'Pull', benen: 'Benen' }
+const kinds: Record<DayKind, string> = { fullbody: 'Full body', boven: 'Boven', onder: 'Onder', push: 'Push', pull: 'Pull', benen: 'Benen', eigen: 'Training' }
 const weekdays = ['Maandag', 'Dinsdag', 'Woensdag', 'Donderdag', 'Vrijdag', 'Zaterdag', 'Zondag'] as const
 const weekdaysShort = ['Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za', 'Zo'] as const
 const months = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'] as const
@@ -92,8 +93,20 @@ function fit(s: FitSuggestion): string {
   }
 }
 
-const dayName = (d: { kind: DayKind; variant: string | null }): string => (d.variant ? `${kinds[d.kind]} ${d.variant}` : kinds[d.kind])
+type DayLike = { kind: DayKind; variant: string | null; muscles?: Muscle[] }
 const list = (items: string[]): string => (items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} en ${items.at(-1)}`)
+const isUpper = (m: Muscle) => ['borst', 'rug', 'schouders', 'biceps', 'triceps'].includes(m)
+/** Zelf gekozen spiergroepen: tot drie bij naam, daarboven een korte naam die klopt. */
+function ownName(chosen: Muscle[]): string {
+  const names = MUSCLES.filter((m) => chosen.includes(m)).map((m, i) => (i === 0 ? muscles[m] : muscles[m].toLowerCase()))
+  if (names.length <= 3) return list(names)
+  const upper = chosen.filter(isUpper).length
+  const lower = chosen.filter((m) => !isUpper(m) && m !== 'buik').length
+  if (lower === 0) return kinds.boven
+  if (upper === 0) return kinds.onder
+  return upper >= 2 && lower >= 2 ? kinds.fullbody : `${names[0]}, ${names[1]} en meer`
+}
+const dayName = (d: DayLike): string => (d.kind === 'eigen' && d.muscles?.length ? ownName(d.muscles) : d.variant ? `${kinds[d.kind]} ${d.variant}` : kinds[d.kind])
 const muscleList = (m: Muscle[]): string => m.map((x) => muscles[x]).join(', ')
 
 export const t = {
@@ -104,7 +117,7 @@ export const t = {
   load: (l: Load) => loads[l],
   dayName,
   /** Voor grote titels: letter of nummer breekt nooit los af. */
-  dayTitle: (d: { kind: DayKind; variant: string | null }) => dayName(d).replace(/ (\S+)$/, '\u00A0$1'),
+  dayTitle: (d: DayLike) => (d.variant ? dayName(d).replace(/ (\S+)$/, '\u00A0$1') : dayName(d)),
   weekday: (d: Weekday) => weekdays[d],
   weekdayShort: (d: Weekday) => weekdaysShort[d],
   date: (iso: ISODate) => `${weekdays[weekdayOf(iso)]} ${fromISO(iso).getDate()} ${months[fromISO(iso).getMonth()]}`,
@@ -141,13 +154,16 @@ export const t = {
     begin: 'Begrepen, begin',
     days: 'Wanneer train je?', daysHint: 'Tik je sportdagen aan, maximaal 6.', daysCount: (n: number) => `${plural(n, 'dag', 'dagen')} per week`,
     daysNone: 'Kies minstens 1 dag.', daysMax: 'Zes is het maximum. Haal eerst een dag weg.',
+    muscles: 'Wat train je per dag?', musclesHint: 'Tik een dag open en kies je spiergroepen.', musclesMode: 'Wie deelt in?', musclesOwn: 'Ik kies zelf', musclesAuto: 'App kiest',
+    musclesOwnHint: 'Elke training hoort bij zijn eigen dag. Mis je er een, dan blijft hij die week klaarstaan.', musclesAutoHint: 'De app verdeelt alle spiergroepen over je sportdagen. Mis je een dag, dan schuift de training door.',
+    musclesEmpty: 'Kies minstens 1 spiergroep', musclesUnused: (m: Muscle[]) => `Deze week niet aan bod: ${list(m.map((x) => muscles[x].toLowerCase()))}.`,
+    reps: 'Herhalingen per set', repsAuto: 'Gemengd', repsRange: (min: number, max: number) => `${min}-${max}`, repsAutoHint: 'Zware oefeningen 6 tot 10, lichtere 10 tot 15.', repsHint: (min: number, max: number) => `Elke oefening ${min} tot ${max}. Oefeningen op tijd blijven in seconden.`,
     experience: 'Hoeveel ervaring heb je?', experienceHint: 'Dit bepaalt welke oefeningen je krijgt.',
-    preset: 'Waar train je?', presetHint: 'Hierna kun je losse apparaten aanpassen.',
-    equipment: 'Wat is er?', equipmentHint: 'Tik weg wat er niet is.', equipmentCount: (n: number) => (n === 0 ? 'Alleen lichaamsgewicht' : `${plural(n, 'apparaat', 'apparaten')} gekozen`),
-    counts: 'Hoeveel oefeningen?', countsHint: 'Per spiergroep, per training waarin die aan bod komt.', all: (n: number) => `Alles op ${n}`,
+    equipment: 'Waar train je?', equipmentHint: 'Kies een basis. Tik daaronder weg wat er niet is.', equipmentCount: (n: number) => (n === 0 ? 'Alleen lichaamsgewicht' : `${plural(n, 'apparaat', 'apparaten')} gekozen`),
+    counts: 'Hoeveel doe je?', countsHint: 'Herhalingen en oefeningen. Hieruit volgt je plan.', perMuscle: 'Oefeningen per spiergroep', all: (n: number) => `Alles op ${n}`,
     duration: 'Hoe lang maximaal?', durationHint: 'Inclusief rust en wisselen.',
     longest: 'Langste training', fits: 'Past binnen je tijd.', tooLong: (min: number) => `Dit duurt ${min} minuten langer dan je wilt.`, apply: 'Pas aan', keepAnyway: 'Ga je zo door, dan blijven alle oefeningen staan.',
-    week: 'Je week', weekHint: 'Mis je een dag, dan schuift de training door.', finish: 'Naar vandaag',
+    week: 'Je week', weekHint: 'Dit is je plan. Alles is later aan te passen.', finish: 'Naar vandaag',
     shortage: (m: Muscle, found: number) => `${muscles[m]}: met jouw apparaten ${found === 0 ? 'geen passende oefening' : found === 1 ? '1 verschillende beweging' : `${found} verschillende bewegingen`}.`,
     fewer: (m: string) => `Minder ${m.toLowerCase()}`, more: (m: string) => `Meer ${m.toLowerCase()}`,
   },
@@ -156,7 +172,7 @@ export const t = {
     start: 'Start', resume: 'Ga verder', rest: 'Rust', restNext: (day: string, name: string) => `${day}: ${name}`, trainAnyway: 'Toch nu trainen',
     done: 'Klaar', doneText: (name: string) => `${name} zit erop.`, viewResult: 'Bekijk resultaat', next: 'Volgende training', tomorrow: 'Morgen',
     busy: (done: number, total: number) => `${done} van ${total} oefeningen klaar`, once: 'Alleen vandaag',
-    noDay: 'Geen sportdag gepland',
+    noDay: 'Geen sportdag gepland', openTitle: 'Nog open deze week', openStart: 'Start', openLabel: (name: string) => `Start ${name}`,
   },
 
   workout: {
@@ -231,7 +247,7 @@ export const t = {
   },
 
   profile: {
-    title: 'Profiel', training: 'Training', days: 'Sportdagen', experience: 'Ervaring', equipment: 'Apparaten', counts: 'Oefeningen per spiergroep', duration: 'Maximale duur', steps: 'Gewichtsstappen', restTimes: 'Sets en rust', hidden: 'Verborgen en vervangen',
+    title: 'Profiel', training: 'Training', days: 'Sportdagen', muscles: 'Spiergroepen per dag', experience: 'Ervaring', equipment: 'Apparaten', counts: 'Oefeningen en herhalingen', duration: 'Maximale duur', steps: 'Gewichtsstappen', restTimes: 'Sets en rust', hidden: 'Verborgen en vervangen',
     during: 'Tijdens de training', sound: 'Geluid bij einde rust', vibration: 'Trillen', keepAwake: 'Scherm aan houden', notSupported: 'Werkt niet op dit toestel',
     data: 'Gegevens', exportJson: 'Exporteer back-up', exportCsv: 'Exporteer als CSV', import: 'Importeer back-up', wipe: 'Alles wissen', install: 'Installeer app',
     installIos: 'Tik in Safari op Deel en daarna op Zet op beginscherm.', dataHint: 'Alles staat alleen op dit toestel. Maak af en toe een back-up.',

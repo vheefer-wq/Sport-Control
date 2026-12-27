@@ -17,7 +17,7 @@ import { Icon } from './ui/icons.tsx'
 import { go, useRoute } from './ui/router.ts'
 
 const TABS = ['vandaag', 'schema', 'voortgang', 'profiel'] as const
-const SETTINGS: SettingId[] = ['dagen', 'ervaring', 'apparaten', 'oefeningen', 'duur', 'gewichten', 'rust', 'verborgen']
+const SETTINGS: SettingId[] = ['dagen', 'spiergroepen', 'ervaring', 'apparaten', 'oefeningen', 'duur', 'gewichten', 'rust', 'verborgen']
 
 export function App() {
   const { ready, data } = useLoadAppData()

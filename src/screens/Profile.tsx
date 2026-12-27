@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { exportCsv } from '../data/actions.ts'
+import { daysComplete, syncDayMuscles } from '../data/defaults.ts'
 import { DEFAULT_STEPS } from '../data/equipment.ts'
 import { getExercise, hasExercise } from '../data/exercises.ts'
 import { actions, useAppData } from '../data/hooks.ts'
@@ -12,7 +13,7 @@ import { FitTitle } from '../ui/FitTitle.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { installPrompt, isIOS, isInstalled, useInstallable } from '../ui/install.ts'
 import { go } from '../ui/router.ts'
-import { CountsStep, DaysStep, DurationStep, EquipmentStep, ExperienceStep, PresetStep } from './profileSteps.tsx'
+import { CountsStep, DaysStep, DurationStep, ExperienceStep, MusclesStep, PlaceStep, usedMuscles } from './profileSteps.tsx'
 
 function Row({ label, value, onClick }: { label: string; value?: string; onClick: () => void }) {
   return (
@@ -35,7 +36,8 @@ export function Profile() {
   useEffect(() => { void navigator.storage?.persisted?.().then(setPersisted) }, [])
   const update = (patch: Partial<ProfileData>) => void actions.saveProfile({ ...profile, ...patch })
   const p = t.profile
-  const counts = new Set(Object.values(profile.perMuscle))
+  const counts = new Set(usedMuscles(profile).map((m) => profile.perMuscle[m]))
+  const reps = profile.repRange ? `, ${t.onboarding.repsRange(profile.repRange.min, profile.repRange.max)}` : ''
   const stamp = useToday()
 
   const read = async (f: File | undefined) => {
@@ -50,9 +52,10 @@ export function Profile() {
       <Group title={p.training}>
         <ul>
           <Row label={p.days} value={profile.trainingDays.map(t.weekdayShort).join(', ')} onClick={() => go('profiel/dagen')} />
+          <Row label={p.muscles} value={profile.dayMuscles ? t.onboarding.musclesOwn : t.onboarding.musclesAuto} onClick={() => go('profiel/spiergroepen')} />
           <Row label={p.experience} value={t.experience[profile.experience][0]} onClick={() => go('profiel/ervaring')} />
           <Row label={p.equipment} value={t.onboarding.equipmentCount(profile.equipment.length)} onClick={() => go('profiel/apparaten')} />
-          <Row label={p.counts} value={counts.size === 1 ? String([...counts][0]) : `${Math.min(...counts)} tot ${Math.max(...counts)}`} onClick={() => go('profiel/oefeningen')} />
+          <Row label={p.counts} value={(counts.size === 1 ? String([...counts][0]) : `${Math.min(...counts)} tot ${Math.max(...counts)}`) + reps} onClick={() => go('profiel/oefeningen')} />
           <Row label={p.duration} value={t.minutes(profile.maxMinutes)} onClick={() => go('profiel/duur')} />
           <Row label={p.steps} onClick={() => go('profiel/gewichten')} />
           <Row label={p.restTimes} value={`${profile.sets} x, ${t.clock(profile.restCompound)}`} onClick={() => go('profiel/rust')} />
@@ -88,18 +91,18 @@ export function Profile() {
   )
 }
 
-export type SettingId = 'dagen' | 'ervaring' | 'apparaten' | 'oefeningen' | 'duur' | 'gewichten' | 'rust' | 'verborgen'
+export type SettingId = 'dagen' | 'spiergroepen' | 'ervaring' | 'apparaten' | 'oefeningen' | 'duur' | 'gewichten' | 'rust' | 'verborgen'
 
 export function ProfileSetting({ id }: { id: SettingId }) {
   const { profile, prefs, program } = useAppData()
   const [draft, setDraft] = useState(profile)
   const [confirm, setConfirm] = useState(false)
   const p = t.profile
-  const change = (patch: Partial<ProfileData>) => setDraft((d) => ({ ...d, ...patch }))
+  const change = (patch: Partial<ProfileData>) => setDraft((d) => syncDayMuscles({ ...d, ...patch }))
   const leave = () => go('profiel', true)
   const dirty = JSON.stringify(draft) !== JSON.stringify(profile)
   const differs = (key: keyof ProfileData) => JSON.stringify(draft[key]) !== JSON.stringify(profile[key])
-  const rebuild = differs('equipment') || differs('experience') || differs('perMuscle') || draft.trainingDays.length !== profile.trainingDays.length
+  const rebuild = differs('equipment') || differs('experience') || differs('perMuscle') || differs('dayMuscles') || draft.trainingDays.length !== profile.trainingDays.length
 
   const save = async (confirmed = false) => {
     if (rebuild && program.edited && !confirmed) { setConfirm(true); return }
@@ -108,9 +111,10 @@ export function ProfileSetting({ id }: { id: SettingId }) {
   }
   const props = { profile: draft, onChange: change }
   const screens: Record<SettingId, [string, ReactNode]> = {
-    dagen: [p.days, <DaysStep {...props} />],
+    dagen: [p.days, <div className="flex flex-col gap-9"><DaysStep {...props} />{draft.dayMuscles && draft.trainingDays.length > 0 && <section><h2 className="title mb-3 text-[22px]">{p.muscles}</h2><MusclesStep {...props} /></section>}</div>],
+    spiergroepen: [p.muscles, <MusclesStep {...props} />],
     ervaring: [p.experience, <ExperienceStep {...props} />],
-    apparaten: [p.equipment, <div className="flex flex-col gap-7"><PresetStep {...props} /><EquipmentStep {...props} /></div>],
+    apparaten: [p.equipment, <PlaceStep {...props} />],
     oefeningen: [p.counts, <CountsStep {...props} prefs={prefs} />],
     duur: [p.duration, <DurationStep {...props} prefs={prefs} />],
     gewichten: [p.steps, <Steps {...props} />],
@@ -122,7 +126,7 @@ export function ProfileSetting({ id }: { id: SettingId }) {
     <main className="flex min-h-dvh flex-col">
       <SubHeader onBack={leave} />
       <div className="flex-1 px-5 pb-6"><FitTitle max={42} className="mt-2 mb-7" text={title} />{body}</div>
-      {id !== 'verborgen' && <footer className="sticky bottom-0 bg-gradient-to-t from-bg from-75% to-transparent px-5 pt-6 pb-[calc(20px+var(--safe-bottom))]"><Button variant="primary" size="lg" disabled={!dirty || draft.trainingDays.length === 0} onClick={() => void save()}>{t.save}</Button></footer>}
+      {id !== 'verborgen' && <footer className="sticky bottom-0 bg-gradient-to-t from-bg from-75% to-transparent px-5 pt-6 pb-[calc(20px+var(--safe-bottom))]"><Button variant="primary" size="lg" disabled={!dirty || !daysComplete(draft)} onClick={() => void save()}>{t.save}</Button></footer>}
       {confirm && <Confirm title={p.rebuildTitle} text={p.rebuildText} action={p.rebuildConfirm} onClose={() => setConfirm(false)} onConfirm={() => void save(true)} />}
     </main>
   )

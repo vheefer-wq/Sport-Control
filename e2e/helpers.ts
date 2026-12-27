@@ -7,7 +7,7 @@ export async function onboard(page: Page): Promise<number> {
   let taps = 0
   const tap = async (name: string) => { await page.getByRole('button', { name, exact: true }).click(); taps++ }
   await tap('Begrepen, begin')
-  for (const title of ['Wanneer train je?', 'Hoeveel ervaring heb je?', 'Waar train je?', 'Wat is er?', 'Hoeveel oefeningen?', 'Hoe lang maximaal?']) {
+  for (const title of ['Wanneer train je?', 'Wat train je per dag?', 'Hoeveel ervaring heb je?', 'Waar train je?', 'Hoeveel doe je?', 'Hoe lang maximaal?']) {
     await expect(page.getByRole('heading', { name: title })).toBeVisible()
     await tap('Volgende')
   }

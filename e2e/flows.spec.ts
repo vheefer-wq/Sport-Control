@@ -116,6 +116,47 @@ test('hele training: opwarmset, afronden, resultaat en doorgeschoven rij', async
 })
 async function onboardThenSeed(page: Parameters<typeof onboard>[0]) { await onboard(page); return eightWeeks() }
 
+test('eigen spiergroepen per dag, aantallen en herhalingen bepalen het plan', async ({ page }) => {
+  await page.goto('/')
+  const next = () => page.getByRole('button', { name: 'Volgende', exact: true }).click()
+  await page.getByRole('button', { name: 'Begrepen, begin' }).click()
+  // Alleen vandaag trainen, dan staat deze training meteen klaar.
+  const names = ['Zondag', 'Maandag', 'Dinsdag', 'Woensdag', 'Donderdag', 'Vrijdag', 'Zaterdag']
+  const today = names[await page.evaluate(() => new Date().getDay())]!
+  for (const d of ['Maandag', 'Woensdag', 'Vrijdag']) if (d !== today) await page.getByRole('button', { name: d }).click()
+  if (!['Maandag', 'Woensdag', 'Vrijdag'].includes(today)) await page.getByRole('button', { name: today }).click()
+  await next()
+  await expect(page.getByRole('heading', { name: 'Wat train je per dag?' })).toBeVisible()
+  const group = page.getByRole('group', { name: today })
+  for (const chip of await group.getByRole('button', { pressed: true }).allInnerTexts()) await group.getByRole('button', { name: chip }).click()
+  await expect(page.getByText('Kies minstens 1 spiergroep')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Volgende', exact: true })).toBeDisabled()
+  await group.getByRole('button', { name: 'Borst' }).click()
+  await group.getByRole('button', { name: 'Triceps' }).click()
+  await next(); await next(); await next()
+  await page.getByRole('radio', { name: 'Alles op 2' }).click()
+  await page.getByRole('radio', { name: '8-12' }).click()
+  await next(); await next()
+  await page.getByRole('button', { name: 'Naar vandaag' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Borst en triceps' })).toBeVisible()
+  await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(4)
+  await expect(page.getByText('3 x 8 tot 12')).toHaveCount(4)
+  await startWorkout(page)
+  await chooseWeight(page, '40')
+  await page.getByRole('button', { name: /^herhalingen: / }).click()
+  const pad = page.getByRole('dialog')
+  await pad.getByRole('button', { name: '9', exact: true }).click()
+  await pad.getByRole('button', { name: 'Opslaan' }).click()
+  await mainButton(page).click()
+  await expect(page.getByRole('button', { name: /Set 1 aanpassen: 40 x 9/ })).toBeVisible()
+  await page.goto('/#/profiel/spiergroepen')
+  await page.getByRole('radio', { name: 'App kiest' }).click()
+  await page.getByRole('button', { name: 'Opslaan' }).click()
+  await expect(page).toHaveURL(/#\/profiel$/)
+  await page.goto('/#/schema')
+  await expect(page.getByText(/Full body/).first()).toBeVisible()
+})
+
 test('stilstand: keuze voor een lichtere week, en de klok bij een tijdoefening', async ({ page }) => {
   await onboard(page)
   await importBackup(page, await standstill())

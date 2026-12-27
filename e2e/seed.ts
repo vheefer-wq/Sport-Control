@@ -30,6 +30,15 @@ export async function standstill(end = Date.now()): Promise<Backup> {
   return repo.exportAll()
 }
 
+/** Zelf gekozen dagen met lange namen, een week geleden begonnen. */
+export async function ownDays(end = Date.now()): Promise<Backup> {
+  const repo = createRepository(new SportControlDB(`eigen-${process.pid}-${++counter}`))
+  const act = createActions(repo, () => end - 8 * DAY_MS)
+  await act.saveProfileAndRebuild({ ...defaultProfile(), trainingDays: [0, 1, 2, 3, 4, 5], repRange: { min: 8, max: 12 },
+    dayMuscles: { 0: ['borst', 'triceps'], 1: ['rug', 'biceps'], 2: ['quadriceps', 'hamstrings', 'billen'], 3: ['borst', 'schouders', 'triceps'], 4: ['rug', 'buik', 'quadriceps', 'kuiten', 'biceps'], 5: ['schouders', 'quadriceps', 'borst', 'buik'] } })
+  return repo.exportAll()
+}
+
 /** Testprofiel: 8 weken trainen via de echte acties, met een nagebootste klok. Bestaat alleen hier. */
 export async function eightWeeks(over: Partial<Profile> = {}, end = Date.now()): Promise<Backup> {
   const repo = createRepository(new SportControlDB(`seed-${process.pid}-${++counter}`))

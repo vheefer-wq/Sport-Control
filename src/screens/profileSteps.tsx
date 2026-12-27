@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import { PRESETS, type PresetId } from '../data/equipment.ts'
-import { measureLongest, previewProgram } from '../data/defaults.ts'
+import { measureLongest, previewProgram, syncDayMuscles } from '../data/defaults.ts'
 import { allMuscles, DURATIONS, suggestFit, type FitSuggestion } from '../engine/duration.ts'
-import { EQUIPMENT, MUSCLES, type Equipment, type ExercisePrefs, type Experience, type Profile, type Weekday } from '../engine/types.ts'
+import { EQUIPMENT, MUSCLES, type Equipment, type ExercisePrefs, type Experience, type Muscle, type Profile, type Weekday } from '../engine/types.ts'
 import { t } from '../i18n/nl.ts'
+import { BodyMap } from '../ui/BodyMap.tsx'
 import { Button, Segmented, Stepper } from '../ui/controls.tsx'
 import { GearIcon, Icon } from '../ui/icons.tsx'
 
@@ -45,6 +46,68 @@ export function DaysStep({ profile, onChange }: StepProps) {
   )
 }
 
+export function MusclesStep({ profile, onChange }: StepProps) {
+  const chosen = profile.dayMuscles
+  const [open, setOpen] = useState<Weekday | null>(profile.trainingDays[0] ?? null)
+  const s = t.onboarding
+  const set = (d: Weekday, muscles: Muscle[]) => onChange({ dayMuscles: { ...chosen, [d]: muscles } })
+  const unused = chosen ? MUSCLES.filter((m) => !profile.trainingDays.some((d) => chosen[d]?.includes(m))) : []
+  return (
+    <div>
+      <Segmented label={s.musclesMode} value={chosen ? 'zelf' : 'app'} options={[{ value: 'zelf', label: s.musclesOwn }, { value: 'app', label: s.musclesAuto }]}
+        onChange={(v) => { if ((v === 'zelf') !== Boolean(chosen)) onChange({ dayMuscles: v === 'zelf' ? syncDayMuscles({ ...profile, dayMuscles: {} }).dayMuscles : null }) }} />
+      <p className="mt-3 text-[15px] text-muted">{chosen ? s.musclesOwnHint : s.musclesAutoHint}</p>
+      {chosen && (
+        <ul className="mt-4 flex flex-col gap-1.5">
+          {profile.trainingDays.map((d) => {
+            const muscles = chosen[d] ?? []
+            const expanded = open === d
+            return (
+              <li key={d} className="rounded-[18px] bg-surface">
+                <button type="button" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : d)} className="press flex min-h-[84px] w-full items-center gap-4 px-4 py-2 text-left">
+                  <span className="min-w-0 flex-1">
+                    <span className="title block text-[20px]">{t.weekday(d)}</span>
+                    <span className={`mt-1 block text-[14px] ${muscles.length === 0 ? 'text-ink' : 'text-muted'}`}>{muscles.length === 0 ? s.musclesEmpty : t.muscleList(MUSCLES.filter((m) => muscles.includes(m)))}</span>
+                  </span>
+                  <BodyMap primary={muscles} className="h-[68px] shrink-0" label="" />
+                </button>
+                {expanded && (
+                  <div role="group" aria-label={t.weekday(d)} className="grid grid-cols-2 gap-1.5 px-3 pb-3">
+                    {MUSCLES.map((m) => {
+                      const on = muscles.includes(m)
+                      return (
+                        <button key={m} type="button" aria-pressed={on} onClick={() => set(d, on ? muscles.filter((x) => x !== m) : [...muscles, m])}
+                          className={`press flex min-h-[52px] items-center justify-between gap-1 rounded-[var(--radius-control)] px-3 text-left text-[15px] font-[650] ${on ? 'bg-ink text-bg' : 'bg-raised text-muted'}`}>
+                          {t.muscle(m)}{on && <Icon name="check" size={18} className="shrink-0" />}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {unused.length > 0 && <p className="label mt-4" role="status">{s.musclesUnused(unused)}</p>}
+    </div>
+  )
+}
+
+const REP_RANGES = [[6, 10], [8, 12], [10, 15]] as const
+
+function RepsChoice({ profile, onChange }: StepProps) {
+  const range = profile.repRange
+  return (
+    <section>
+      <h2 className="title mb-3 text-[19px]">{t.onboarding.reps}</h2>
+      <Segmented label={t.onboarding.reps} value={range ? range.min : 0} onChange={(min) => { const r = REP_RANGES.find((x) => x[0] === min); onChange({ repRange: r ? { min: r[0], max: r[1] } : null }) }}
+        options={[{ value: 0, label: t.onboarding.repsAuto }, ...REP_RANGES.map(([min, max]) => ({ value: min as number, label: t.onboarding.repsRange(min, max) }))]} />
+      <p className="mt-3 text-[15px] text-muted">{range ? t.onboarding.repsHint(range.min, range.max) : t.onboarding.repsAutoHint}</p>
+    </section>
+  )
+}
+
 export function ExperienceStep({ profile, onChange }: StepProps) {
   return (
     <div role="radiogroup" aria-label={t.profile.experience} className="flex flex-col gap-2">
@@ -57,7 +120,7 @@ export function ExperienceStep({ profile, onChange }: StepProps) {
 
 const samePreset = (a: Equipment[], b: Equipment[]) => a.length === b.length && a.every((x) => b.includes(x))
 
-export function PresetStep({ profile, onChange }: StepProps) {
+function PresetStep({ profile, onChange }: StepProps) {
   return (
     <div role="radiogroup" aria-label={t.profile.equipment} className="flex flex-col gap-2">
       {(Object.keys(PRESETS) as PresetId[]).map((id) => (
@@ -67,7 +130,11 @@ export function PresetStep({ profile, onChange }: StepProps) {
   )
 }
 
-export function EquipmentStep({ profile, onChange }: StepProps) {
+export function PlaceStep(props: StepProps) {
+  return <div className="flex flex-col gap-7"><PresetStep {...props} /><EquipmentStep {...props} /></div>
+}
+
+function EquipmentStep({ profile, onChange }: StepProps) {
   const have = profile.equipment
   return (
     <div>
@@ -89,8 +156,11 @@ export function EquipmentStep({ profile, onChange }: StepProps) {
   )
 }
 
+/** Bij zelf gekozen dagen alleen de spiergroepen die aan bod komen. */
+export const usedMuscles = (p: Profile): Muscle[] => MUSCLES.filter((m) => !p.dayMuscles || p.trainingDays.some((d) => p.dayMuscles?.[d]?.includes(m)))
+
 const uniform = (p: Profile): number | null => {
-  const values = new Set(Object.values(p.perMuscle))
+  const values = new Set(usedMuscles(p).map((m) => p.perMuscle[m]))
   return values.size === 1 ? [...values][0]! : null
 }
 
@@ -105,10 +175,12 @@ export function CountsStep({ profile, prefs = [], onChange }: StepProps & { pref
   }, [profile, prefs])
   return (
     <div>
-      <Segmented label={t.onboarding.counts} value={uniform(profile)} onChange={(n) => onChange({ perMuscle: allMuscles(n) })} options={[1, 2, 3].map((n) => ({ value: n, label: t.onboarding.all(n) }))} />
+      <RepsChoice profile={profile} onChange={onChange} />
+      <h2 className="title mt-8 mb-3 text-[19px]">{t.onboarding.perMuscle}</h2>
+      <Segmented label={t.onboarding.perMuscle} value={uniform(profile)} onChange={(n) => onChange({ perMuscle: allMuscles(n) })} options={[1, 2, 3].map((n) => ({ value: n, label: t.onboarding.all(n) }))} />
       <div className="mt-4 flex items-baseline justify-between"><span className="label">{t.onboarding.longest}</span><span className="title text-[18px]" role="status">{t.about(longest)}</span></div>
       <ul className="mt-2">
-        {MUSCLES.map((m) => (
+        {usedMuscles(profile).map((m) => (
           <li key={m} className="flex min-h-[56px] items-center justify-between">
             <span className="text-[17px] font-[620]">{t.muscle(m)}</span>
             <Stepper label={t.muscle(m)} value={profile.perMuscle[m]} min={1} max={4} onChange={(n) => onChange({ perMuscle: { ...profile.perMuscle, [m]: n } })} />

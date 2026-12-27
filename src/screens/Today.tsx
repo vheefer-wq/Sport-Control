@@ -4,12 +4,14 @@ import { getExercise } from '../data/exercises.ts'
 import { actions, useAdvices, useAppData } from '../data/hooks.ts'
 import { daysBetween, weekdayOf } from '../engine/dates.ts'
 import { configFor } from '../engine/progression.ts'
-import { buildSchedule } from '../engine/schedule.ts'
+import { buildSchedule, openThisWeek } from '../engine/schedule.ts'
+import { dayOfSession } from '../engine/session.ts'
 import type { Muscle } from '../engine/types.ts'
 import { t } from '../i18n/nl.ts'
 import { BodyMap } from '../ui/BodyMap.tsx'
 import { Button } from '../ui/controls.tsx'
 import { unlockAudio, useToday } from '../ui/device.ts'
+import { FitTitle } from '../ui/FitTitle.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { go } from '../ui/router.ts'
 import { ExerciseRow } from './exerciseParts.tsx'
@@ -35,15 +37,17 @@ export function Today() {
   const primary = [...new Set(items.map((i) => getExercise(i.id).primary))] as Muscle[]
   const secondary = [...new Set(items.flatMap((i) => getExercise(i.id).secondary))].filter((m) => !primary.includes(m))
 
-  const start = async () => {
+  const missed = active ? [] : openThisWeek(program, sessions, today)
+
+  const start = async (dayId = day.id) => {
     unlockAudio()
-    if (!active) await actions.startWorkout(day.id)
+    if (!active) await actions.startWorkout(dayId)
     go('training')
   }
 
   const showsRest = !active && !isToday
   const whenNext = upcoming ? (daysBetween(today, upcoming.date) === 1 ? t.today.tomorrow : daysBetween(today, upcoming.date) < 7 ? t.weekday(weekdayOf(upcoming.date)) : t.dateShort(upcoming.date)) : t.today.next
-  const title = active ? t.dayTitle({ kind: active.dayKind, variant: active.dayVariant }) : doneToday ? t.today.done : showsRest ? t.today.rest : t.dayTitle(day)
+  const title = active ? t.dayTitle(dayOfSession(active)) : doneToday ? t.today.done : showsRest ? t.today.rest : t.dayTitle(day)
   const meta = active
     ? t.today.busy(active.entries.filter((e) => e.status === 'klaar').length, active.entries.length)
     : showsRest ? t.today.restNext(whenNext, t.dayName(day)) : `${t.minutes(dayMinutes(day, profile, prefs))}, ${t.exercises(items.length)}`
@@ -56,8 +60,8 @@ export function Today() {
           <BodyMap primary={primary} secondary={secondary} className="absolute inset-x-0 top-3 mx-auto h-[calc(100%-4px)] max-w-full" />
         </div>
         <div className="relative px-5 pb-5">
-          <h1 className="display text-[clamp(52px,17vw,76px)] [overflow-wrap:anywhere]">{title}</h1>
-          <p className="mt-3 mb-5 text-[17px] text-muted">{doneToday && !active && <span className="block text-ink">{t.today.doneText(t.dayName({ kind: doneToday.dayKind, variant: doneToday.dayVariant }))}</span>}{meta}</p>
+          <FitTitle text={title} max={title.length > 14 ? 46 : 76} />
+          <p className="mt-3 mb-5 text-[17px] text-muted">{doneToday && !active && <span className="block text-ink">{t.today.doneText(t.dayName(dayOfSession(doneToday)))}</span>}{meta}</p>
           {showsRest ? (
             <div className="flex flex-col gap-2">
               {doneToday && <Button size="lg" onClick={() => go(`resultaat/${doneToday.id}`)}>{t.today.viewResult}</Button>}
@@ -66,6 +70,23 @@ export function Today() {
           ) : <Button variant="primary" size="lg" onClick={() => void start()}>{active ? t.today.resume : t.today.start}</Button>}
         </div>
       </section>
+
+      {missed.length > 0 && (
+        <section className="px-5 pb-7">
+          <h2 className="title mb-2 text-[19px]">{t.today.openTitle}</h2>
+          <ul>
+            {missed.map((m) => {
+              const name = t.dayName(program.days.find((d) => d.id === m.dayId)!)
+              return (
+                <li key={m.dayId} className="flex min-h-[64px] items-center justify-between gap-4">
+                  <span className="min-w-0"><span className="block font-[680]">{name}</span><span className="label">{t.weekday(weekdayOf(m.date))}</span></span>
+                  <Button className="shrink-0" aria-label={t.today.openLabel(name)} onClick={() => void start(m.dayId)}>{t.today.openStart}</Button>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
 
       <section aria-label={t.dayName(day)} className="pb-8">
         {showsRest && <h2 className="title px-5 pt-3 pb-4 text-[24px]">{t.dayName(day)}<span className="label ml-3">{t.minutes(dayMinutes(day, profile, prefs))}</span></h2>}

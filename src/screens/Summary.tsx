@@ -1,3 +1,4 @@
+import { dayOfSession } from '../engine/session.ts'
 import { getExercise } from '../data/exercises.ts'
 import { useAdvices, useAppData, useSets } from '../data/hooks.ts'
 import { toISO } from '../engine/dates.ts'
@@ -47,7 +48,7 @@ export function Summary({ sessionId }: { sessionId: string }) {
       <div className="flex-1 px-5">
         <div className="relative">
           <h1 className="display pt-4 text-[clamp(56px,17.5vw,76px)]">{t.summary.title}</h1>
-          <p className="title mt-2 text-[22px] text-muted">{t.dayName({ kind: session.dayKind, variant: session.dayVariant })}</p>
+          <p className="title mt-2 text-[22px] text-muted">{t.dayName(dayOfSession(session))}</p>
           <BodyMap primary={primary} secondary={secondary} view={primary.includes('rug') && !primary.includes('borst') ? 'achter' : 'voor'} className="absolute top-2 -right-1 h-[270px]" />
         </div>
         <dl className="mt-9 flex flex-col gap-5">

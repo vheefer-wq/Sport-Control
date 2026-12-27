@@ -1,6 +1,6 @@
 import type { ExercisePrefs, Profile, Program, Session, SetLog } from '../engine/types.ts'
 import { hasExercise } from './exercises.ts'
-import { SCHEMA_VERSION, SportControlDB } from './db.ts'
+import { SCHEMA_VERSION, SportControlDB, upgradeProfile } from './db.ts'
 
 export interface BackupData {
   profile: Profile[]
@@ -115,9 +115,10 @@ export function parseBackup(text: string): Backup {
   return migrateBackup(raw as unknown as Backup)
 }
 
-/** Oudere back-ups stap voor stap bijwerken, gelijk aan de Dexie-upgrades. Versie 1 is de eerste. */
+/** Oudere back-ups stap voor stap bijwerken, gelijk aan de Dexie-upgrades. */
 function migrateBackup(backup: Backup): Backup {
-  return { ...backup, schemaVersion: SCHEMA_VERSION }
+  const data = backup.schemaVersion < 2 ? { ...backup.data, profile: backup.data.profile.map(upgradeProfile) } : backup.data
+  return { ...backup, schemaVersion: SCHEMA_VERSION, data }
 }
 
 export const repo: Repository = createRepository(new SportControlDB())

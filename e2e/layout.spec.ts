@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { importBackup, mainButton, onboard, startWorkout } from './helpers.ts'
-import { eightWeeks } from './seed.ts'
+import { eightWeeks, ownDays } from './seed.ts'
 
 const SHOTS = process.env.SHOTS
 const shot = async (page: Page, name: string, fullPage = false) => {
@@ -43,12 +43,29 @@ for (const [width, height] of [[360, 640], [390, 844], [430, 932]] as const) {
       await checkLayout(page, 'welkom')
       await shot(page, `${width}-01-welkom`)
       await page.getByRole('button', { name: 'Begrepen, begin' }).click()
-      for (const [i, name] of ['dagen', 'ervaring', 'preset', 'apparaten', 'aantallen', 'duur', 'week'].entries()) {
+      for (const [i, name] of ['dagen', 'spiergroepen', 'ervaring', 'apparaten', 'aantallen', 'duur', 'week'].entries()) {
         await page.waitForTimeout(350)
         await checkLayout(page, name)
         await shot(page, `${width}-0${i + 2}-${name}`)
         if (name !== 'week') await page.getByRole('button', { name: 'Volgende', exact: true }).click()
       }
+    })
+
+    test('eigen dagen', async ({ page }) => {
+      await onboard(page)
+      await importBackup(page, await ownDays())
+      for (const [path, name] of [['vandaag', '50-eigen-vandaag'], ['schema', '51-eigen-schema'], ['profiel/spiergroepen', '52-eigen-spiergroepen'], ['profiel/dagen', '53-eigen-dagen']] as const) {
+        await page.goto(`/#/${path}`)
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+        await checkLayout(page, name)
+        await shot(page, `${width}-${name}`)
+        await shot(page, `${width}-${name}-vol`, true)
+      }
+      await page.goto('/#/schema')
+      await page.getByRole('button', { name: 'Volgende week' }).click()
+      await page.getByRole('button', { name: /^Woensdag/ }).click()
+      await checkLayout(page, 'eigen dag')
+      await shot(page, `${width}-54-eigen-dag`)
     })
 
     test('lege app en eerste set', async ({ page }) => {
@@ -70,7 +87,7 @@ for (const [width, height] of [[360, 640], [390, 844], [430, 932]] as const) {
       const backup = await eightWeeks()
       await onboard(page)
       await importBackup(page, backup)
-      for (const [path, name] of [['vandaag', '20-vandaag'], ['schema', '21-schema'], ['voortgang', '22-voortgang'], ['voortgang/bankdrukken', '23-oefening'], ['voortgang/plank', '23-plank'], ['profiel', '24-profiel'], ['profiel/gewichten', '25-gewichten'], ['profiel/rust', '25-rust'], ['profiel/duur', '25-duur'], [`resultaat/${backup.data.sessions.sort((a, b) => a.startedAt - b.startedAt).at(-1)!.id}`, '30-resultaat']] as const) {
+      for (const [path, name] of [['vandaag', '20-vandaag'], ['schema', '21-schema'], ['voortgang', '22-voortgang'], ['voortgang/bankdrukken', '23-oefening'], ['voortgang/plank', '23-plank'], ['profiel', '24-profiel'], ['profiel/spiergroepen', '25-spiergroepen'], ['profiel/oefeningen', '25-oefeningen'], ['profiel/gewichten', '25-gewichten'], ['profiel/rust', '25-rust'], ['profiel/duur', '25-duur'], [`resultaat/${backup.data.sessions.sort((a, b) => a.startedAt - b.startedAt).at(-1)!.id}`, '30-resultaat']] as const) {
         await page.goto(`/#/${path}`)
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
         await checkLayout(page, name)

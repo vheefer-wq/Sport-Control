@@ -71,6 +71,10 @@ export interface Profile {
   experience: Experience
   equipment: Equipment[]
   perMuscle: Record<Muscle, number>
+  /** Zelf gekozen spiergroepen per sportdag. null: de app deelt in. */
+  dayMuscles: Partial<Record<Weekday, Muscle[]>> | null
+  /** Eigen herhalingsbereik voor alle oefeningen. null: per oefening het passende bereik. */
+  repRange: { min: number; max: number } | null
   maxMinutes: Duration
   loadSteps: LoadSteps
   sets: number
@@ -81,7 +85,7 @@ export interface Profile {
   keepAwake: boolean
 }
 
-export type DayKind = 'fullbody' | 'boven' | 'onder' | 'push' | 'pull' | 'benen'
+export type DayKind = 'fullbody' | 'boven' | 'onder' | 'push' | 'pull' | 'benen' | 'eigen'
 
 export interface PlannedExercise {
   uid: string
@@ -98,6 +102,10 @@ export interface ProgramDay {
   /** Letter of nummer als dezelfde soort vaker voorkomt. */
   variant: string | null
   muscles: Muscle[]
+  /** Vaste dag, alleen bij zelf gekozen spiergroepen. */
+  weekday?: Weekday
+  /** Vanaf wanneer deze vaste dag geldt. */
+  since?: ISODate
   exercises: PlannedExercise[]
   shortages: { muscle: Muscle; wanted: number; found: number }[]
 }
@@ -109,8 +117,8 @@ export interface Program {
   days: ProgramDay[]
   /** Doorlopende rij van trainingen, eerstvolgende vooraan. */
   queue: string[]
-  /** Verschoven dagen: true = wel trainen, false = rust. */
-  dayOverrides: Record<ISODate, boolean>
+  /** Verschoven dagen: true = wel trainen, false = rust. Bij vaste dagen staat er welke training hierheen is verplaatst. */
+  dayOverrides: Record<ISODate, boolean | string>
   /** Door de gebruiker aangepast, dus vraag bevestiging voor opnieuw opbouwen. */
   edited: boolean
 }
@@ -185,6 +193,8 @@ export interface Session {
   dayId: string
   dayKind: DayKind
   dayVariant: string | null
+  /** Alleen bij zelf gekozen spiergroepen. */
+  dayMuscles?: Muscle[]
   startedAt: number
   finishedAt: number | null
   entries: SessionEntry[]

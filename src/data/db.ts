@@ -2,7 +2,9 @@ import Dexie, { type EntityTable } from 'dexie'
 import type { ExercisePrefs, Profile, Program, Session, SetLog } from '../engine/types.ts'
 
 /** Verhoog bij elke schemawijziging, voeg hieronder een version(n).upgrade toe en een stap in migrateBackup. */
-export const SCHEMA_VERSION = 1
+export const SCHEMA_VERSION = 2
+
+export const upgradeProfile = (p: Profile): Profile => ({ ...p, dayMuscles: p.dayMuscles ?? null, repRange: p.repRange ?? null })
 
 export class SportControlDB extends Dexie {
   profile!: EntityTable<Profile, 'id'>
@@ -20,5 +22,7 @@ export class SportControlDB extends Dexie {
       sessions: 'id, startedAt',
       sets: 'id, sessionId, exerciseId, doneAt',
     })
+    // 2: spiergroepen per dag en een eigen herhalingsbereik. Bestaande schema's blijven zoals ze zijn.
+    this.version(2).stores({}).upgrade((tx) => tx.table('profile').toCollection().modify((p: Profile) => { Object.assign(p, upgradeProfile(p)) }))
   }
 }

@@ -2,8 +2,8 @@ import { addDays, toISO } from '../engine/dates.ts'
 import { workoutMinutes } from '../engine/duration.ts'
 import { generateProgram, sortWorkout } from '../engine/generator.ts'
 import { advise, configFor } from '../engine/progression.ts'
-import { completeInQueue, moveTrainingDay, promoteInQueue } from '../engine/schedule.ts'
-import { afterSet, moveItem, nextOpen, recheckEntry } from '../engine/session.ts'
+import { completeInQueue, hasFixedDays, moveFixedDay, moveTrainingDay, promoteInQueue } from '../engine/schedule.ts'
+import { afterSet, dayOfSession, moveItem, nextOpen, recheckEntry } from '../engine/session.ts'
 import { newRecord, toExerciseSessions, type RecordKind } from '../engine/stats.ts'
 import type { Advice, ExercisePrefs, ISODate, PlannedExercise, Profile, Program, ProgramDay, Session, SessionEntry, SetLog } from '../engine/types.ts'
 import { loadFor } from '../engine/weights.ts'
@@ -76,7 +76,7 @@ export function createActions(repo: Repository, now: () => number = Date.now) {
       const previous = await repo.getProgram()
       await repo.saveProfile(profile)
       await repo.saveProgram(generateProgram({
-        library: EXERCISES, profile, prefs: await repo.listPrefs(), previous, block: previous?.block ?? 0, blockStart: previous?.blockStart ?? toISO(now()),
+        library: EXERCISES, profile, prefs: await repo.listPrefs(), previous, block: previous?.block ?? 0, blockStart: previous?.blockStart ?? toISO(now()), today: toISO(now()),
       }))
     }),
     saveProfile: (profile: Profile) => repo.saveProfile(profile),
@@ -86,7 +86,7 @@ export function createActions(repo: Repository, now: () => number = Date.now) {
       const daysChanged = old.trainingDays.join() !== profile.trainingDays.join()
       const base = daysChanged ? { ...program, dayOverrides: {} } : program
       await repo.saveProfile(profile)
-      await repo.saveProgram(rebuild ? generateProgram({ library: EXERCISES, profile, prefs, previous: base, block: base.block, blockStart: base.blockStart }) : base)
+      await repo.saveProgram(rebuild ? generateProgram({ library: EXERCISES, profile, prefs, previous: base, block: base.block, blockStart: base.blockStart, today: toISO(now()) }) : base)
     }),
 
     // Training
@@ -98,7 +98,7 @@ export function createActions(repo: Repository, now: () => number = Date.now) {
       const entries: SessionEntry[] = []
       for (const planned of day.exercises) entries.push(await makeEntry(planned.onceId ?? planned.exerciseId, planned))
       const session: Session = {
-        id: newId(), dayId, dayKind: day.kind, dayVariant: day.variant, startedAt: now(), finishedAt: null, entries,
+        id: newId(), dayId, dayKind: day.kind, dayVariant: day.variant, ...(day.kind === 'eigen' ? { dayMuscles: day.muscles } : {}), startedAt: now(), finishedAt: null, entries,
         currentUid: entries[0]?.uid ?? null, restEndsAt: null, restTotal: 0,
       }
       await repo.saveSession(session)
@@ -240,7 +240,7 @@ export function createActions(repo: Repository, now: () => number = Date.now) {
       const { trainingDays } = await profileOf()
       const oldest = addDays(toISO(now()), -14)
       await editProgram((p) => {
-        const overrides = moveTrainingDay(p.dayOverrides, trainingDays, from, to)
+        const overrides = hasFixedDays(p.days) ? moveFixedDay(p.dayOverrides, p.days, from, to) : moveTrainingDay(p.dayOverrides, trainingDays, from, to)
         return { ...p, dayOverrides: Object.fromEntries(Object.entries(overrides).filter(([date]) => date >= oldest)) }
       })
     },
@@ -283,7 +283,7 @@ export async function exportCsv(repo: Repository): Promise<string> {
     const key = `${s.entryUid}:${s.kind}`
     const index = (counts.get(key) ?? 0) + 1
     counts.set(key, index)
-    return [toISO(s.doneAt), t.dayName({ kind: session.dayKind, variant: session.dayVariant }), e.name, t.muscle(e.primary), s.kind === 'werk' ? t.csv.work : t.csv.warmup,
+    return [toISO(s.doneAt), t.dayName(dayOfSession(session)), e.name, t.muscle(e.primary), s.kind === 'werk' ? t.csv.work : t.csv.warmup,
       index, String(s.weight).replace('.', ','), t.csv.modes[e.weightMode], s.reps, t.workout.repsUnit(e)]
   }))
   const cell = (v: string | number) => (/[";\n]/.test(String(v)) ? `"${String(v).replaceAll('"', '""')}"` : String(v))
