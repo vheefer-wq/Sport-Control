@@ -9,11 +9,11 @@ import { ExerciseMedia } from '../ui/ExerciseMedia.tsx'
 import { Icon } from '../ui/icons.tsx'
 
 /** Rij met beeld tot aan de linkerrand. */
-export function ExerciseRow({ exercise, meta, onClick, trailing, label, compact }: { exercise: Exercise; meta: ReactNode; onClick?: () => void; trailing?: ReactNode; label?: string; compact?: boolean }) {
+export function ExerciseRow({ exercise, meta, onClick, trailing, label, compact, tight }: { exercise: Exercise; meta: ReactNode; onClick?: () => void; trailing?: ReactNode; label?: string; compact?: boolean; /** Smaller beeld, als er rechts een knop staat. */ tight?: boolean }) {
   const body = (
     <>
-      {compact ? <span className="min-h-[72px] w-1 shrink-0" /> : <ExerciseMedia exercise={exercise} variant="thumb" className="h-[84px] w-[112px] shrink-0" />}
-      <span className="min-w-0 flex-1 py-2"><span className="title block text-[18px] [overflow-wrap:anywhere]">{exercise.name}</span><span className="label mt-1 block">{meta}</span></span>
+      {compact ? <span className="min-h-[72px] w-1 shrink-0" /> : <ExerciseMedia exercise={exercise} variant="thumb" className={`h-[84px] shrink-0 ${tight ? 'w-[76px]' : 'w-[112px]'}`} />}
+      <span className="min-w-0 flex-1 py-2"><span className={`title block [overflow-wrap:anywhere] hyphens-auto ${tight ? 'text-[16px]' : 'text-[18px]'}`}>{exercise.name}</span><span className="label mt-1 block">{meta}</span></span>
     </>
   )
   return (

@@ -17,7 +17,7 @@ import { Icon } from './ui/icons.tsx'
 import { go, useRoute } from './ui/router.ts'
 
 const TABS = ['vandaag', 'schema', 'voortgang', 'profiel'] as const
-const SETTINGS: SettingId[] = ['dagen', 'spiergroepen', 'ervaring', 'apparaten', 'oefeningen', 'duur', 'gewichten', 'rust', 'verborgen']
+const SETTINGS: SettingId[] = ['spiergroepen', 'ervaring', 'apparaten', 'oefeningen', 'duur', 'gewichten', 'rust', 'verborgen']
 
 export function App() {
   const { ready, data } = useLoadAppData()
@@ -39,7 +39,7 @@ export function App() {
 }
 
 function Router({ onUpdate }: { onUpdate: (() => void) | null }) {
-  const { active } = useAppData()
+  const { active, profile, prefs, program } = useAppData()
   const [section = 'vandaag', detail] = useRoute()
   const path = `${section}/${detail ?? ''}`
   useEffect(() => { window.scrollTo(0, 0) }, [path])
@@ -54,6 +54,7 @@ function Router({ onUpdate }: { onUpdate: (() => void) | null }) {
 
   if (section === 'training') return active ? <Workout session={active} /> : null
   if (section === 'resultaat' && detail) return <Summary key={detail} sessionId={detail} />
+  if (section === 'plan') return <Onboarding current={{ profile, prefs, program }} />
   if (section === 'profiel' && SETTINGS.includes(detail as SettingId)) return <ProfileSetting key={detail} id={detail as SettingId} />
 
   const tab = TABS.find((x) => x === section) ?? 'vandaag'

@@ -79,7 +79,7 @@ Gebruik: telefoon, in de sportschool, één hand, weinig aandacht, soms geen int
 - **Full body raakt niet elke spier elke keer.** Tien spiergroepen in één training past niet in een uur. A, B en C dekken samen alles; borst, rug en quadriceps komen steeds terug.
 - **Standaardduur** is de kortste keuze vanaf 60 minuten waar het schema in past, zodat de standaardkeuzes altijd passen.
 - **Rij als lijst**: `program.queue` is een draaiende lijst. Een afgeronde training gaat naar achteren; al het andere houdt zijn plek.
-- **Voorrang adviezen**: eerste keer, lange pauze, omhoog, omlaag, stilstand, gelijk.
+- **Voorrang adviezen**: zelf ingevuld gewicht, eerste keer, lange pauze, omhoog, omlaag, stilstand, gelijk.
 - **Stilstand** telt vanaf de laatste gewichtsverlaging. Een keuze bij stilstand zet de teller terug. Een lichtere week telt niet mee als trainingshistorie voor het advies erna.
 - **Werkgewicht** is het gewicht waarmee de meeste werksets zijn gedaan; bij gelijkspel het zwaarste.
 - **Lichaamsgewicht op de bovengrens**: doel gaat 1 herhaling per set verder; extra gewicht blijft de keuze van de gebruiker. Met extra gewicht gelden de gewone regels.
@@ -91,9 +91,10 @@ Gebruik: telefoon, in de sportschool, één hand, weinig aandacht, soms geen int
 - **Wijzigen van dagen, apparaten of aantallen** bouwt het schema opnieuw op, met behoud van hoofdoefeningen die nog kunnen. Bij eigen aanpassingen vraagt de app eerst bevestiging.
 - **Privé en openbaar gescheiden**: de privébuild staat in `dist-prive/`, zodat `dist/` altijd veilig te publiceren is.
 - **Online via GitHub Pages** (`.github/workflows/pages.yml`), alleen de openbare build. De repository is openbaar bedoeld: nooit externe foto's, sleutels of persoonlijke gegevens committen.
-- **Spiergroepen per dag**: de gebruiker kiest zelf (`profile.dayMuscles`), vooraf ingevuld met het voorstel van de app. Zo'n training hoort bij een vaste dag en schuift niet door; wat gemist is, staat die week onder "Nog open deze week". Met "App kiest" (`null`) geldt de indeling en doorlopende rij hierboven.
-- **Herhalingen**: `profile.repRange` geldt voor alle oefeningen behalve die op tijd; een instelling per oefening gaat voor. `null` is het passende bereik per oefening.
-- **Onboarding**: preset en apparaten staan op één scherm, zodat het met de vraag over spiergroepen bij 8 tikken blijft.
+- **Volgorde van de vragen** (wens van de gebruiker, `Onboarding.tsx`): 1 spiergroepen per dag, in een lege week zonder voorstel; 2 oefeningen, sets en herhalingen per spiergroep; 3 waar je traint; 4 het plan met gewicht per oefening. Apparaten staan voor gewicht, omdat ze de oefeningen bepalen. Ervaring en maximale duur staan alleen in Profiel. "Maak een nieuw plan" in Profiel (`#/plan`) stelt dezelfde vragen opnieuw en bewaart de resultaten.
+- **Spiergroepen per dag**: `profile.dayMuscles`. Zo'n training hoort bij een vaste dag en schuift niet door; wat gemist is, staat die week onder "Nog open deze week". Met "App kiest" in Profiel (`null`) geldt de indeling en doorlopende rij hierboven.
+- **Sets en herhalingen**: `profile.goals` per spiergroep, een vast aantal zoals 3 x 10. Een instelling per oefening gaat voor; tijdoefeningen nemen alleen de sets over. Zonder doel gelden de standaarden hierboven. Bij een vast aantal telt een set pas als gemist bij meer dan 2 herhalingen te weinig.
+- **Zelf ingevuld gewicht**: `prefs.startWeight` met `startAt`, afgerond op een bestaand gewicht. Geldt tot er een nieuwer resultaat is. Leeg laten mag; dan vraagt de app het bij de eerste set.
 - **Lage schermen** (tot 720 px hoog) tonen in de training geen techniekpunten naast het beeld; die staan onder Techniek.
 - **Zin bovenaan Voortgang** kiest liever een samengestelde oefening dan een isolatieoefening.
 - **TypeScript 5.9** in plaats van 7, omdat typescript-eslint 7 nog niet ondersteunt. Playwright staat vast op 1.63 vanwege de browser in de ontwikkelomgeving.

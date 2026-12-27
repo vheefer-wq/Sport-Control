@@ -55,8 +55,8 @@ export function ExerciseSheet({ exerciseId, inWorkout, dayId, plannedUid, onClos
       <ul>
         {([
           [t.exercise.sets, config.sets, 1, 8, 1, 'sets', String],
-          [time ? t.exercise.secMin : t.exercise.repMin, config.repMin, step, config.repMax - step, step, 'repMin', String],
-          [time ? t.exercise.secMax : t.exercise.repMax, config.repMax, config.repMin + step, time ? 300 : 50, step, 'repMax', String],
+          [time ? t.exercise.secMin : t.exercise.repMin, config.repMin, step, config.repMax, step, 'repMin', String],
+          [time ? t.exercise.secMax : t.exercise.repMax, config.repMax, config.repMin, time ? 300 : 50, step, 'repMax', String],
           [t.exercise.rest, config.restSec, 15, 300, 15, 'restSec', t.clock],
         ] as const).map(([label, value, min, max, inc, key, format]) => (
           <li key={key} className="flex min-h-14 items-center justify-between"><span>{label}</span><Stepper label={label} value={value} min={min} max={max} step={inc} format={format} onChange={(v) => set({ [key]: v })} /></li>

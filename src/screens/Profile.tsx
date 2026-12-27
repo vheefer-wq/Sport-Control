@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { exportCsv } from '../data/actions.ts'
-import { daysComplete, syncDayMuscles } from '../data/defaults.ts'
+import { daysComplete } from '../data/defaults.ts'
 import { DEFAULT_STEPS } from '../data/equipment.ts'
 import { getExercise, hasExercise } from '../data/exercises.ts'
 import { actions, useAppData } from '../data/hooks.ts'
@@ -13,7 +13,7 @@ import { FitTitle } from '../ui/FitTitle.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { installPrompt, isIOS, isInstalled, useInstallable } from '../ui/install.ts'
 import { go } from '../ui/router.ts'
-import { CountsStep, DaysStep, DurationStep, ExperienceStep, MusclesStep, PlaceStep, usedMuscles } from './profileSteps.tsx'
+import { CountsStep, DurationStep, ExperienceStep, MusclesStep, PlaceStep, usedMuscles } from './profileSteps.tsx'
 
 function Row({ label, value, onClick }: { label: string; value?: string; onClick: () => void }) {
   return (
@@ -37,7 +37,6 @@ export function Profile() {
   const update = (patch: Partial<ProfileData>) => void actions.saveProfile({ ...profile, ...patch })
   const p = t.profile
   const counts = new Set(usedMuscles(profile).map((m) => profile.perMuscle[m]))
-  const reps = profile.repRange ? `, ${t.onboarding.repsRange(profile.repRange.min, profile.repRange.max)}` : ''
   const stamp = useToday()
 
   const read = async (f: File | undefined) => {
@@ -51,14 +50,14 @@ export function Profile() {
       <h1 className="display px-5 pt-5 text-[44px]">{p.title}</h1>
       <Group title={p.training}>
         <ul>
-          <Row label={p.days} value={profile.trainingDays.map(t.weekdayShort).join(', ')} onClick={() => go('profiel/dagen')} />
-          <Row label={p.muscles} value={profile.dayMuscles ? t.onboarding.musclesOwn : t.onboarding.musclesAuto} onClick={() => go('profiel/spiergroepen')} />
+          <Row label={p.newPlan} onClick={() => go('plan')} />
+          <Row label={p.muscles} value={profile.trainingDays.map(t.weekdayShort).join(', ')} onClick={() => go('profiel/spiergroepen')} />
           <Row label={p.experience} value={t.experience[profile.experience][0]} onClick={() => go('profiel/ervaring')} />
           <Row label={p.equipment} value={t.onboarding.equipmentCount(profile.equipment.length)} onClick={() => go('profiel/apparaten')} />
-          <Row label={p.counts} value={(counts.size === 1 ? String([...counts][0]) : `${Math.min(...counts)} tot ${Math.max(...counts)}`) + reps} onClick={() => go('profiel/oefeningen')} />
+          <Row label={p.counts} value={counts.size === 1 ? t.exercises([...counts][0]!) : `${Math.min(...counts)} tot ${t.exercises(Math.max(...counts))}`} onClick={() => go('profiel/oefeningen')} />
           <Row label={p.duration} value={t.minutes(profile.maxMinutes)} onClick={() => go('profiel/duur')} />
           <Row label={p.steps} onClick={() => go('profiel/gewichten')} />
-          <Row label={p.restTimes} value={`${profile.sets} x, ${t.clock(profile.restCompound)}`} onClick={() => go('profiel/rust')} />
+          <Row label={p.restTimes} value={t.clock(profile.restCompound)} onClick={() => go('profiel/rust')} />
           <Row label={p.hidden} value={String(prefs.filter((x) => x.excluded || x.replacedBy).length)} onClick={() => go('profiel/verborgen')} />
         </ul>
       </Group>
@@ -91,14 +90,14 @@ export function Profile() {
   )
 }
 
-export type SettingId = 'dagen' | 'spiergroepen' | 'ervaring' | 'apparaten' | 'oefeningen' | 'duur' | 'gewichten' | 'rust' | 'verborgen'
+export type SettingId = 'spiergroepen' | 'ervaring' | 'apparaten' | 'oefeningen' | 'duur' | 'gewichten' | 'rust' | 'verborgen'
 
 export function ProfileSetting({ id }: { id: SettingId }) {
   const { profile, prefs, program } = useAppData()
   const [draft, setDraft] = useState(profile)
   const [confirm, setConfirm] = useState(false)
   const p = t.profile
-  const change = (patch: Partial<ProfileData>) => setDraft((d) => syncDayMuscles({ ...d, ...patch }))
+  const change = (patch: Partial<ProfileData>) => setDraft((d) => ({ ...d, ...patch }))
   const leave = () => go('profiel', true)
   const dirty = JSON.stringify(draft) !== JSON.stringify(profile)
   const differs = (key: keyof ProfileData) => JSON.stringify(draft[key]) !== JSON.stringify(profile[key])
@@ -111,7 +110,6 @@ export function ProfileSetting({ id }: { id: SettingId }) {
   }
   const props = { profile: draft, onChange: change }
   const screens: Record<SettingId, [string, ReactNode]> = {
-    dagen: [p.days, <div className="flex flex-col gap-9"><DaysStep {...props} />{draft.dayMuscles && draft.trainingDays.length > 0 && <section><h2 className="title mb-3 text-[22px]">{p.muscles}</h2><MusclesStep {...props} /></section>}</div>],
     spiergroepen: [p.muscles, <MusclesStep {...props} />],
     ervaring: [p.experience, <ExperienceStep {...props} />],
     apparaten: [p.equipment, <PlaceStep {...props} />],
@@ -159,7 +157,7 @@ function Steps({ profile, onChange }: { profile: ProfileData; onChange: (p: Part
 function RestTimes({ profile, onChange }: { profile: ProfileData; onChange: (p: Partial<ProfileData>) => void }) {
   return (
     <div>
-      {([[t.profile.sets, 'sets', 1, 6, 1, String], [t.profile.restCompound, 'restCompound', 30, 300, 15, t.clock], [t.profile.restIsolation, 'restIsolation', 15, 300, 15, t.clock]] as const).map(([label, key, min, max, step, format]) => (
+      {([[t.profile.restCompound, 'restCompound', 30, 300, 15, t.clock], [t.profile.restIsolation, 'restIsolation', 15, 300, 15, t.clock]] as const).map(([label, key, min, max, step, format]) => (
         <div key={key} className="flex min-h-[64px] items-center justify-between"><span>{label}</span><Stepper label={label} value={profile[key]} min={min} max={max} step={step} format={format} onChange={(v) => onChange({ [key]: v })} /></div>
       ))}
       <p className="label mt-3">{t.profile.restHint}</p>

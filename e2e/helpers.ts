@@ -1,17 +1,21 @@
 import { expect, type Page } from '@playwright/test'
 import type { Backup } from '../src/data/repo.ts'
 
-/** Standaardkeuzes; geeft het aantal tikken terug. */
+/** Eén dag met drie spiergroepen, verder de standaardkeuzes; geeft het aantal tikken terug. */
 export async function onboard(page: Page): Promise<number> {
   await page.goto('/')
   let taps = 0
   const tap = async (name: string) => { await page.getByRole('button', { name, exact: true }).click(); taps++ }
   await tap('Begrepen, begin')
-  for (const title of ['Wanneer train je?', 'Wat train je per dag?', 'Hoeveel ervaring heb je?', 'Waar train je?', 'Hoeveel doe je?', 'Hoe lang maximaal?']) {
+  await expect(page.getByRole('heading', { name: 'Wat train je per dag?' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Volgende', exact: true })).toBeDisabled()
+  for (const muscle of ['Borst', 'Rug', 'Quadriceps']) await tap(muscle)
+  await tap('Volgende')
+  for (const title of ['Hoeveel doe je?', 'Waar train je?']) {
     await expect(page.getByRole('heading', { name: title })).toBeVisible()
     await tap('Volgende')
   }
-  await expect(page.getByRole('heading', { name: 'Je week' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Hoeveel gewicht?' })).toBeVisible()
   await tap('Naar vandaag')
   await expect(page.getByRole('navigation')).toBeVisible()
   return taps

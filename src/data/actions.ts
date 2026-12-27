@@ -79,6 +79,16 @@ export function createActions(repo: Repository, now: () => number = Date.now) {
         library: EXERCISES, profile, prefs: await repo.listPrefs(), previous, block: previous?.block ?? 0, blockStart: previous?.blockStart ?? toISO(now()), today: toISO(now()),
       }))
     }),
+    /** Nieuw plan uit de vragen: spiergroepen, aantallen en zelf ingevulde gewichten per oefening. */
+    savePlan: (profile: Profile, weights: Record<string, number>) => repo.transaction(async () => {
+      const previous = await repo.getProgram()
+      for (const p of await repo.listPrefs()) await repo.updatePrefs(p.exerciseId, { sets: undefined, repMin: undefined, repMax: undefined })
+      for (const [id, startWeight] of Object.entries(weights)) await repo.updatePrefs(id, { startWeight, startAt: now() })
+      await repo.saveProfile(profile)
+      await repo.saveProgram(generateProgram({
+        library: EXERCISES, profile, prefs: await repo.listPrefs(), previous: previous && { ...previous, dayOverrides: {} }, block: previous?.block ?? 0, blockStart: previous?.blockStart ?? toISO(now()), today: toISO(now()),
+      }))
+    }),
     saveProfile: (profile: Profile) => repo.saveProfile(profile),
     /** Wijziging vanuit Profiel. Andere sportdagen maken eerder verschoven dagen ongeldig. */
     applyProfile: (profile: Profile, rebuild: boolean) => repo.transaction(async () => {

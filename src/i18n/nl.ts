@@ -68,6 +68,7 @@ function reason(e: Exercise, r: Reason): string {
       ? `Eerste keer: kies een band waarbij je nog ongeveer 2 ${unit} over hebt.`
       : `Eerste keer: kies een gewicht waarbij je nog ongeveer 2 ${unit} over hebt.`
     case 'eerste-keer-lichaam': return `Eerste keer: stop als je nog ongeveer ${isTime(e) ? '5 seconden' : '2 herhalingen'} over hebt.`
+    case 'eigen-gewicht': return 'Dit gewicht heb je zelf ingevuld.'
     case 'omhoog': return e.weightMode === 'band'
       ? `Vorige keer ${r.sets} x ${r.reps} gehaald, dus een zwaardere band.`
       : `Vorige keer ${r.sets} x ${r.reps} gehaald, dus ${num(Math.round((r.to - r.from) * 100) / 100)} kg erbij${e.weightMode === 'per-hand' ? ' per hand' : ''}.`
@@ -148,22 +149,23 @@ export const t = {
   onboarding: {
     progress: (n: number, total: number) => `Stap ${n} van ${total}`,
     welcome: 'Weet wat je traint.',
-    welcomeText: 'Zes korte vragen, daarna staat je schema klaar. Alles blijft op dit toestel.',
+    welcomeText: 'Kies je spiergroepen per dag. Dan je oefeningen, sets, herhalingen en gewicht. Alles blijft op dit toestel.',
     safetyTitle: 'Eerst dit',
     safety: 'Stop bij pijn. Heb je een blessure of medische klacht, overleg dan eerst met een arts of fysiotherapeut. Deze app geeft geen medisch advies.',
     begin: 'Begrepen, begin',
     days: 'Wanneer train je?', daysHint: 'Tik je sportdagen aan, maximaal 6.', daysCount: (n: number) => `${plural(n, 'dag', 'dagen')} per week`,
     daysNone: 'Kies minstens 1 dag.', daysMax: 'Zes is het maximum. Haal eerst een dag weg.',
-    muscles: 'Wat train je per dag?', musclesHint: 'Tik een dag open en kies je spiergroepen.', musclesMode: 'Wie deelt in?', musclesOwn: 'Ik kies zelf', musclesAuto: 'App kiest',
+    muscles: 'Wat train je per dag?', musclesHint: 'Tik een dag open en kies je spiergroepen. Een lege dag is rust.', musclesMode: 'Wie deelt in?', musclesOwn: 'Ik kies zelf', musclesAuto: 'App kiest',
     musclesOwnHint: 'Elke training hoort bij zijn eigen dag. Mis je er een, dan blijft hij die week klaarstaan.', musclesAutoHint: 'De app verdeelt alle spiergroepen over je sportdagen. Mis je een dag, dan schuift de training door.',
-    musclesEmpty: 'Kies minstens 1 spiergroep', musclesUnused: (m: Muscle[]) => `Deze week niet aan bod: ${list(m.map((x) => muscles[x].toLowerCase()))}.`,
-    reps: 'Herhalingen per set', repsAuto: 'Gemengd', repsRange: (min: number, max: number) => `${min}-${max}`, repsAutoHint: 'Zware oefeningen 6 tot 10, lichtere 10 tot 15.', repsHint: (min: number, max: number) => `Elke oefening ${min} tot ${max}. Oefeningen op tijd blijven in seconden.`,
-    experience: 'Hoeveel ervaring heb je?', experienceHint: 'Dit bepaalt welke oefeningen je krijgt.',
+    musclesUnused: (m: Muscle[]) => `Deze week niet aan bod: ${list(m.map((x) => muscles[x].toLowerCase()))}.`,
     equipment: 'Waar train je?', equipmentHint: 'Kies een basis. Tik daaronder weg wat er niet is.', equipmentCount: (n: number) => (n === 0 ? 'Alleen lichaamsgewicht' : `${plural(n, 'apparaat', 'apparaten')} gekozen`),
-    counts: 'Hoeveel doe je?', countsHint: 'Herhalingen en oefeningen. Hieruit volgt je plan.', perMuscle: 'Oefeningen per spiergroep', all: (n: number) => `Alles op ${n}`,
-    duration: 'Hoe lang maximaal?', durationHint: 'Inclusief rust en wisselen.',
+    counts: 'Hoeveel doe je?', countsHint: 'Per spiergroep, per training.', exercisesLabel: 'Oefeningen', perMuscle: 'Oefeningen per spiergroep', setsLabel: 'Sets', repsLabel: 'Herhalingen', repsMixed: 'Mix',
+    countsLine: (exercises: number, sets: number, reps: string | null) => `${plural(exercises, 'oefening', 'oefeningen')}, ${reps === null ? plural(sets, 'set', 'sets') : `${sets} x ${reps}`}`,
+    repsRange: (min: number, max: number) => (min === max ? String(min) : `${min}-${max}`),
+    forAll: 'Gebruik voor alle spiergroepen', timeHint: 'Oefeningen op tijd, zoals plank, gaan in seconden.',
+    weights: 'Hoeveel gewicht?', weightsHint: 'Dit is je plan. Vul in wat je nu tilt. Weet je het niet? Laat het leeg, dan vraagt de app het bij je eerste set.', weightEmpty: 'Vul in', weightLabel: (name: string, value: string | null) => `Gewicht voor ${name}: ${value ?? 'nog leeg'}`, noWeight: 'zonder gewicht',
     longest: 'Langste training', fits: 'Past binnen je tijd.', tooLong: (min: number) => `Dit duurt ${min} minuten langer dan je wilt.`, apply: 'Pas aan', keepAnyway: 'Ga je zo door, dan blijven alle oefeningen staan.',
-    week: 'Je week', weekHint: 'Dit is je plan. Alles is later aan te passen.', finish: 'Naar vandaag',
+    finish: 'Naar vandaag',
     shortage: (m: Muscle, found: number) => `${muscles[m]}: met jouw apparaten ${found === 0 ? 'geen passende oefening' : found === 1 ? '1 verschillende beweging' : `${found} verschillende bewegingen`}.`,
     fewer: (m: string) => `Minder ${m.toLowerCase()}`, more: (m: string) => `Meer ${m.toLowerCase()}`,
   },
@@ -227,7 +229,7 @@ export const t = {
   exercise: {
     sets: 'Sets', repMin: 'Herhalingen vanaf', repMax: 'Herhalingen tot', secMin: 'Seconden vanaf', secMax: 'Seconden tot', rest: 'Rust', reset: 'Terug naar standaard', history: 'Bekijk voortgang', needs: 'Nodig', none: 'Geen apparaten',
     main: 'Hoofdoefening', primary: 'Vooral', secondary: 'Ook', settings: 'Instellingen voor deze oefening',
-    plan: (e: Exercise, sets: number, min: number, max: number) => `${sets} x ${min} tot ${max}${isTime(e) ? ' s' : ''}`,
+    plan: (e: Exercise, sets: number, min: number, max: number) => `${sets} x ${min === max ? min : `${min} tot ${max}`}${isTime(e) ? ' s' : ''}`,
   },
 
   progress: {
@@ -247,7 +249,7 @@ export const t = {
   },
 
   profile: {
-    title: 'Profiel', training: 'Training', days: 'Sportdagen', muscles: 'Spiergroepen per dag', experience: 'Ervaring', equipment: 'Apparaten', counts: 'Oefeningen en herhalingen', duration: 'Maximale duur', steps: 'Gewichtsstappen', restTimes: 'Sets en rust', hidden: 'Verborgen en vervangen',
+    title: 'Profiel', training: 'Training', newPlan: 'Maak een nieuw plan', muscles: 'Spiergroepen per dag', experience: 'Ervaring', equipment: 'Apparaten', counts: 'Oefeningen, sets en herhalingen', duration: 'Maximale duur', steps: 'Gewichtsstappen', restTimes: 'Rust', hidden: 'Verborgen en vervangen',
     during: 'Tijdens de training', sound: 'Geluid bij einde rust', vibration: 'Trillen', keepAwake: 'Scherm aan houden', notSupported: 'Werkt niet op dit toestel',
     data: 'Gegevens', exportJson: 'Exporteer back-up', exportCsv: 'Exporteer als CSV', import: 'Importeer back-up', wipe: 'Alles wissen', install: 'Installeer app',
     installIos: 'Tik in Safari op Deel en daarna op Zet op beginscherm.', dataHint: 'Alles staat alleen op dit toestel. Maak af en toe een back-up.',
@@ -257,7 +259,7 @@ export const t = {
     exported: 'Bestand gemaakt.', rebuildTitle: 'Schema opnieuw opbouwen?', rebuildText: 'Je hebt oefeningen in je schema zelf aangepast. Die aanpassingen vervallen. Je resultaten blijven.', rebuildConfirm: 'Bouw opnieuw', savedRebuilt: 'Opgeslagen. Je schema is bijgewerkt.', saved: 'Opgeslagen.',
     stepSize: 'Stap', stepMin: 'Lichtste', stepBar: 'Lege stang', stepsHint: 'Adviezen worden altijd afgerond op een gewicht dat bestaat.', perHand: 'per hand',
     stepsFixed: 'Banden hebben vijf sterktes, van 1 licht tot 5 zwaar.',
-    sets: 'Werksets per oefening', restCompound: 'Rust samengesteld', restIsolation: 'Rust isolatie', restHint: 'Per oefening afwijken kan via Schema.',
+    restCompound: 'Rust samengesteld', restIsolation: 'Rust isolatie', restHint: 'Per oefening afwijken kan via Schema.',
     hiddenEmpty: 'Je hebt niets verborgen of vervangen.', hiddenNever: 'Nooit tonen', hiddenBy: (name: string) => `Vervangen door ${name}`, restore: 'Zet terug',
     version: (v: string) => `Versie ${v}`, safety: 'Stop bij pijn. Overleg bij een blessure of medische klacht eerst met een arts of fysiotherapeut. Sport Control geeft geen medisch advies.',
     credit: 'Een deel van de oefendata is gebaseerd op Free Exercise DB, publiek domein.',

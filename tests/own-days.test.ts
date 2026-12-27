@@ -2,19 +2,19 @@ import 'fake-indexeddb/auto'
 import Dexie from 'dexie'
 import { describe, expect, it } from 'vitest'
 import { createActions } from '../src/data/actions.ts'
-import { SportControlDB } from '../src/data/db.ts'
+import { SportControlDB, upgradeProfile } from '../src/data/db.ts'
 import { daysComplete, defaultProfile, measureLongest, syncDayMuscles, withDefaults } from '../src/data/defaults.ts'
 import { PRESETS } from '../src/data/equipment.ts'
 import { EXERCISES, getExercise } from '../src/data/exercises.ts'
 import { createRepository, parseBackup } from '../src/data/repo.ts'
-import { addDays, fromISO } from '../src/engine/dates.ts'
+import { addDays, DAY_MS, fromISO } from '../src/engine/dates.ts'
 import { allMuscles } from '../src/engine/duration.ts'
 import { canDo, clashes, generateProgram, proposeDayMuscles } from '../src/engine/generator.ts'
-import { configFor } from '../src/engine/progression.ts'
+import { advise, configFor } from '../src/engine/progression.ts'
 import { buildSchedule, moveFixedDay, openThisWeek } from '../src/engine/schedule.ts'
 import { MUSCLES, type Profile } from '../src/engine/types.ts'
 import { t } from '../src/i18n/nl.ts'
-import { profile } from './helpers.ts'
+import { NOW, profile, session } from './helpers.ts'
 
 const MON = '2026-06-15'
 const own = (over: Partial<Profile> = {}) => profile({ trainingDays: [0, 2, 4], dayMuscles: { 0: ['borst', 'triceps'], 2: ['quadriceps', 'kuiten'], 4: ['borst', 'rug'] }, perMuscle: allMuscles(2), ...over })
@@ -57,10 +57,10 @@ describe('zelf gekozen spiergroepen', () => {
     expect(daysComplete(next)).toBe(true)
     expect(daysComplete({ ...next, dayMuscles: { ...next.dayMuscles, 1: [] } })).toBe(false)
   })
-  it('standaardkeuzes passen binnen de standaardduur', () => {
+  it('standaardaantallen passen binnen de standaardduur', () => {
     for (let n = 1; n <= 6; n++) {
-      const p = withDefaults({ ...defaultProfile(), trainingDays: ([0, 1, 2, 3, 4, 5] as const).slice(0, n), dayMuscles: {} }, { counts: false, duration: false })
-      expect(p.dayMuscles).toEqual(proposeDayMuscles(p.trainingDays))
+      const days = ([0, 1, 2, 3, 4, 5] as const).slice(0, n)
+      const p = withDefaults({ ...defaultProfile(), trainingDays: [...days], dayMuscles: proposeDayMuscles([...days]) }, { counts: false, duration: false })
       expect(measureLongest(p, [])).toBeLessThanOrEqual(p.maxMinutes)
     }
   })
@@ -105,12 +105,27 @@ describe('vaste dagen', () => {
   })
 })
 
-describe('eigen herhalingen', () => {
-  const p = own({ repRange: { min: 8, max: 12 } })
-  it('geldt voor alle oefeningen, behalve op tijd of met een eigen instelling', () => {
-    expect(configFor(getExercise('squat'), p)).toMatchObject({ repMin: 8, repMax: 12 })
-    expect(configFor(getExercise('plank'), p)).toMatchObject({ repMin: 30, repMax: 60 })
-    expect(configFor(getExercise('squat'), p, { exerciseId: 'squat', repMin: 5, repMax: 6 })).toMatchObject({ repMin: 5, repMax: 6 })
+describe('eigen sets en herhalingen', () => {
+  const p = own({ goals: { quadriceps: { sets: 4, repMin: 8, repMax: 8 }, buik: { sets: 2, repMin: 12, repMax: 12 } } })
+  const squat = getExercise('squat')
+  it('gelden per spiergroep, behalve bij een eigen instelling; tijd blijft in seconden', () => {
+    expect(configFor(squat, p)).toMatchObject({ sets: 4, repMin: 8, repMax: 8 })
+    expect(configFor(getExercise('bankdrukken'), p)).toMatchObject({ sets: 3, repMin: 6, repMax: 10 })
+    expect(configFor(getExercise('plank'), p)).toMatchObject({ sets: 2, repMin: 30, repMax: 60 })
+    expect(configFor(squat, p, { exerciseId: 'squat', sets: 5, repMin: 5, repMax: 6 })).toMatchObject({ sets: 5, repMin: 5, repMax: 6 })
+  })
+  const config = { sets: 3, repMin: 10, repMax: 10, restSec: 150 }
+  const step = profile().loadSteps.halterstang
+  it('vast aantal: gehaald is zwaarder, net niet gehaald is geen verlaging', () => {
+    expect(advise(squat, config, step, [session(3, 60, [10, 10, 10])], NOW)).toMatchObject({ kind: 'omhoog', weight: 62.5, reps: [10, 10, 10] })
+    expect(advise(squat, config, step, [session(6, 62.5, [9, 8, 8]), session(3, 62.5, [9, 9, 8])], NOW)).toMatchObject({ kind: 'gelijk', weight: 62.5, reps: [9, 9, 9] })
+    expect(advise(squat, config, step, [session(6, 62.5, [7, 7, 6]), session(3, 62.5, [7, 7, 7])], NOW)).toMatchObject({ kind: 'omlaag', reps: [10, 10, 10], reason: { repMin: 8 } })
+  })
+  it('zelf ingevuld gewicht geldt tot er een nieuwer resultaat is', () => {
+    const prefs = { startWeight: 80, startAt: NOW - 5 * DAY_MS }
+    expect(advise(squat, config, step, [], NOW, prefs)).toMatchObject({ kind: 'start', weight: 80, reps: [10, 10, 10], reason: { code: 'eigen-gewicht' } })
+    expect(advise(squat, config, step, [session(9, 60, [10, 10, 10])], NOW, prefs)).toMatchObject({ weight: 80 })
+    expect(advise(squat, config, step, [session(9, 60, [10, 10, 10]), session(2, 80, [10, 10, 10])], NOW, prefs)).toMatchObject({ kind: 'omhoog', weight: 82.5 })
   })
 })
 
@@ -122,8 +137,24 @@ describe('opslag', () => {
     const s = await act.startWorkout('eigen-0')
     expect(s.dayMuscles).toEqual(expect.arrayContaining(['borst', 'triceps']))
   })
+  it('nieuw plan bewaart gewichten en laat oude afwijkingen vervallen', async () => {
+    const repo = createRepository(new SportControlDB('eigen-2'))
+    const act = createActions(repo, () => NOW)
+    await act.saveProfileAndRebuild(profile())
+    await act.updatePrefs('bankdrukken', { sets: 6, restSec: 90 })
+    await act.savePlan(own({ goals: { borst: { sets: 4, repMin: 8, repMax: 8 } } }), { bankdrukken: 70 })
+    const entry = (await act.startWorkout('eigen-0')).entries.find((e) => e.exerciseId === 'bankdrukken')!
+    expect(entry.config).toMatchObject({ sets: 4, repMin: 8, repMax: 8, restSec: 90 })
+    expect(entry.advice).toMatchObject({ weight: 70, reps: [8, 8, 8, 8] })
+  })
+  it('versie 2: één bereik wordt een doel per spiergroep', () => {
+    const { goals: _g, ...v2 } = profile()
+    const next = upgradeProfile({ ...v2, repRange: { min: 8, max: 12 } })
+    expect(next).not.toHaveProperty('repRange')
+    expect(next.goals.rug).toEqual({ sets: 3, repMin: 8, repMax: 12 })
+  })
   it('versie 1 wordt bijgewerkt, in de database en in een back-up', async () => {
-    const { dayMuscles: _a, repRange: _b, ...v1 } = profile()
+    const { dayMuscles: _a, goals: _b, ...v1 } = profile()
     const old = new Dexie('oud')
     old.version(1).stores({ profile: 'id', program: 'id', prefs: 'exerciseId', sessions: 'id, startedAt', sets: 'id, sessionId, exerciseId, doneAt' })
     await old.table('profile').put(v1)
@@ -133,7 +164,7 @@ describe('opslag', () => {
     await createActions(repo).saveProfileAndRebuild(profile())
     const backup = await repo.exportAll()
     const parsed = parseBackup(JSON.stringify({ ...backup, schemaVersion: 1, data: { ...backup.data, profile: [v1] } }))
-    expect(parsed.schemaVersion).toBe(2)
+    expect(parsed.schemaVersion).toBe(3)
     expect(parsed.data.profile[0]).toEqual(profile())
   })
 })

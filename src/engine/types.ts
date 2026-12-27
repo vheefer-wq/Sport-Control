@@ -64,6 +64,9 @@ export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6
 export type ISODate = string
 export type Duration = 45 | 60 | 75 | 90
 
+/** Zonder herhalingen geldt per oefening het passende bereik. */
+export interface MuscleGoal { sets: number; repMin?: number; repMax?: number }
+
 export interface Profile {
   id: 'profiel'
   createdAt: number
@@ -73,8 +76,8 @@ export interface Profile {
   perMuscle: Record<Muscle, number>
   /** Zelf gekozen spiergroepen per sportdag. null: de app deelt in. */
   dayMuscles: Partial<Record<Weekday, Muscle[]>> | null
-  /** Eigen herhalingsbereik voor alle oefeningen. null: per oefening het passende bereik. */
-  repRange: { min: number; max: number } | null
+  /** Zelf gekozen sets en herhalingen per spiergroep. Zonder keuze geldt de standaard. */
+  goals: Partial<Record<Muscle, MuscleGoal>>
   maxMinutes: Duration
   loadSteps: LoadSteps
   sets: number
@@ -135,6 +138,9 @@ export interface ExercisePrefs {
   stallResetAt?: number
   /** Tot dit moment geldt de lichtere week. */
   lightUntil?: number
+  /** Zelf ingevuld werkgewicht. Geldt voor trainingen na `startAt`, tot er een resultaat is. */
+  startWeight?: number
+  startAt?: number
 }
 
 export interface ExerciseConfig { sets: number; repMin: number; repMax: number; restSec: number }
@@ -142,6 +148,7 @@ export interface ExerciseConfig { sets: number; repMin: number; repMax: number; 
 export type Reason =
   | { code: 'eerste-keer' }
   | { code: 'eerste-keer-lichaam' }
+  | { code: 'eigen-gewicht' }
   | { code: 'omhoog'; sets: number; reps: number; from: number; to: number }
   | { code: 'omhoog-herhalingen'; sets: number; reps: number }
   | { code: 'maximum' }

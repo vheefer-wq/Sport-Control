@@ -43,18 +43,32 @@ for (const [width, height] of [[360, 640], [390, 844], [430, 932]] as const) {
       await checkLayout(page, 'welkom')
       await shot(page, `${width}-01-welkom`)
       await page.getByRole('button', { name: 'Begrepen, begin' }).click()
-      for (const [i, name] of ['dagen', 'spiergroepen', 'ervaring', 'apparaten', 'aantallen', 'duur', 'week'].entries()) {
+      for (const [i, name] of ['spiergroepen', 'aantallen', 'apparaten', 'gewicht'].entries()) {
         await page.waitForTimeout(350)
         await checkLayout(page, name)
         await shot(page, `${width}-0${i + 2}-${name}`)
-        if (name !== 'week') await page.getByRole('button', { name: 'Volgende', exact: true }).click()
+        if (i === 0) {
+          for (const m of ['Borst', 'Schouders', 'Triceps']) await page.getByRole('button', { name: m, exact: true }).click()
+          await page.getByRole('button', { name: /^Woensdag/ }).click()
+          for (const m of ['Quadriceps', 'Hamstrings', 'Billen', 'Buik']) await page.getByRole('button', { name: m, exact: true }).click()
+          await checkLayout(page, 'spiergroepen gekozen')
+          await shot(page, `${width}-02-spiergroepen-gekozen`)
+        }
+        if (name === 'gewicht') {
+          await page.getByRole('button', { name: /^Gewicht voor/ }).first().click()
+          await checkLayout(page, 'gewicht invoeren')
+          for (const d of '102,5') await page.getByRole('dialog').getByRole('button', { name: d === ',' ? 'Komma' : d, exact: true }).click()
+          await page.getByRole('dialog').getByRole('button', { name: 'Opslaan' }).click()
+          await checkLayout(page, 'gewicht ingevuld')
+          await shot(page, `${width}-05-gewicht-ingevuld`, true)
+        } else await page.getByRole('button', { name: 'Volgende', exact: true }).click()
       }
     })
 
     test('eigen dagen', async ({ page }) => {
       await onboard(page)
       await importBackup(page, await ownDays())
-      for (const [path, name] of [['vandaag', '50-eigen-vandaag'], ['schema', '51-eigen-schema'], ['profiel/spiergroepen', '52-eigen-spiergroepen'], ['profiel/dagen', '53-eigen-dagen']] as const) {
+      for (const [path, name] of [['vandaag', '50-eigen-vandaag'], ['schema', '51-eigen-schema'], ['profiel/spiergroepen', '52-eigen-spiergroepen'], ['plan', '53-nieuw-plan']] as const) {
         await page.goto(`/#/${path}`)
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
         await checkLayout(page, name)

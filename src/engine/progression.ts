@@ -8,11 +8,12 @@ export const STALL_SESSIONS = 4
 export const repStep = (exercise: Exercise): number => (exercise.metric === 'seconden' ? 5 : 1)
 
 export function configFor(exercise: Exercise, profile: Profile, prefs?: ExercisePrefs): ExerciseConfig {
-  const range = exercise.metric === 'herhalingen' ? profile.repRange : null
+  const goal = profile.goals[exercise.primary]
+  const range = exercise.metric === 'herhalingen' ? goal : undefined
   return {
-    sets: prefs?.sets ?? profile.sets,
-    repMin: prefs?.repMin ?? range?.min ?? exercise.repMin,
-    repMax: prefs?.repMax ?? range?.max ?? exercise.repMax,
+    sets: prefs?.sets ?? goal?.sets ?? profile.sets,
+    repMin: prefs?.repMin ?? range?.repMin ?? exercise.repMin,
+    repMax: prefs?.repMax ?? range?.repMax ?? exercise.repMax,
     restSec: prefs?.restSec ?? (exercise.type === 'samengesteld' ? profile.restCompound : profile.restIsolation),
   }
 }
@@ -79,11 +80,11 @@ const clamp = (value: number, min: number, max: number) => Math.min(Math.max(val
 
 /**
  * Het advies voor de volgende keer.
- * Voorrang: eerste keer, lichtere week, lange pauze, omhoog, omlaag, stilstand, gelijk.
+ * Voorrang: zelf ingevuld gewicht, eerste keer, lichtere week, lange pauze, omhoog, omlaag, stilstand, gelijk.
  */
 export function advise(
   exercise: Exercise, config: ExerciseConfig, step: LoadStep, history: ExerciseSession[], now: number,
-  prefs?: Pick<ExercisePrefs, 'stallResetAt' | 'lightUntil'>,
+  prefs?: Pick<ExercisePrefs, 'stallResetAt' | 'lightUntil' | 'startWeight' | 'startAt'>,
 ): Advice {
   const all = history.filter((s) => s.sets.length > 0).sort((a, b) => a.date - b.date)
   const real = all.filter((s) => !s.light)
@@ -92,10 +93,16 @@ export function advise(
   const inc = repStep(exercise)
   const bodyweight = exercise.weightMode === 'lichaam'
 
+  const middle = Math.round((config.repMin + config.repMax) / 2)
+
+  if (prefs?.startWeight !== undefined && (!lastAny || (prefs.startAt ?? 0) > lastAny.date)) {
+    return { kind: 'start', weight: prefs.startWeight, reps: fill(config, middle), reason: { code: 'eigen-gewicht' } }
+  }
+
   if (!last || !lastAny) {
     return bodyweight
       ? { kind: 'start', weight: 0, reps: fill(config, config.repMin), reason: { code: 'eerste-keer-lichaam' } }
-      : { kind: 'start', weight: null, reps: fill(config, Math.round((config.repMin + config.repMax) / 2)), reason: { code: 'eerste-keer' } }
+      : { kind: 'start', weight: null, reps: fill(config, middle), reason: { code: 'eerste-keer' } }
   }
 
   const weight = workingWeight(last)
@@ -127,11 +134,13 @@ export function advise(
     return { kind: 'omhoog', weight: up, reps: fill(config, config.repMin), reason: { code: 'omhoog', sets: last.sets.length, reps: config.repMax, from: weight, to: up } }
   }
 
+  // Bij één vast aantal herhalingen is 1 of 2 minder nog geen gemiste set.
+  const bottom = config.repMin === config.repMax ? Math.max(1, config.repMin - 2 * inc) : config.repMin
   const previous = real.at(-2)
-  if (previous && missedBottom(last, config.repMin) && missedBottom(previous, config.repMin)) {
+  if (previous && missedBottom(last, bottom) && missedBottom(previous, bottom)) {
     return lower !== null
-      ? { kind: 'omlaag', weight: lower, reps: fill(config, config.repMin), reason: { code: 'omlaag', repMin: config.repMin, to: lower } }
-      : { kind: 'omlaag', weight, reps: fewer, reason: { code: 'omlaag-minimum', repMin: config.repMin } }
+      ? { kind: 'omlaag', weight: lower, reps: fill(config, config.repMin), reason: { code: 'omlaag', repMin: bottom, to: lower } }
+      : { kind: 'omlaag', weight, reps: fewer, reason: { code: 'omlaag-minimum', repMin: bottom } }
   }
 
   const target = oneMore(reps, inc)

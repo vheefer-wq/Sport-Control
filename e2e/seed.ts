@@ -6,7 +6,7 @@ import { getExercise } from '../src/data/exercises.ts'
 import { createRepository, type Backup } from '../src/data/repo.ts'
 import { DAY_MS, toISO, weekdayOf } from '../src/engine/dates.ts'
 import { roundToExisting } from '../src/engine/weights.ts'
-import type { Profile } from '../src/engine/types.ts'
+import { MUSCLES, type Profile } from '../src/engine/types.ts'
 
 const START: Record<string, number> = { halterstang: 50, 'ez-stang': 20, smith: 40, dumbbells: 14, kettlebells: 12, kabel: 20, machine: 40, lichaam: 0, banden: 2 }
 let counter = 0
@@ -34,7 +34,7 @@ export async function standstill(end = Date.now()): Promise<Backup> {
 export async function ownDays(end = Date.now()): Promise<Backup> {
   const repo = createRepository(new SportControlDB(`eigen-${process.pid}-${++counter}`))
   const act = createActions(repo, () => end - 8 * DAY_MS)
-  await act.saveProfileAndRebuild({ ...defaultProfile(), trainingDays: [0, 1, 2, 3, 4, 5], repRange: { min: 8, max: 12 },
+  await act.saveProfileAndRebuild({ ...defaultProfile(), trainingDays: [0, 1, 2, 3, 4, 5], goals: Object.fromEntries(MUSCLES.map((m) => [m, { sets: 3, repMin: 10, repMax: 10 }])),
     dayMuscles: { 0: ['borst', 'triceps'], 1: ['rug', 'biceps'], 2: ['quadriceps', 'hamstrings', 'billen'], 3: ['borst', 'schouders', 'triceps'], 4: ['rug', 'buik', 'quadriceps', 'kuiten', 'biceps'], 5: ['schouders', 'quadriceps', 'borst', 'buik'] } })
   return repo.exportAll()
 }

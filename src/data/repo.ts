@@ -117,7 +117,7 @@ export function parseBackup(text: string): Backup {
 
 /** Oudere back-ups stap voor stap bijwerken, gelijk aan de Dexie-upgrades. */
 function migrateBackup(backup: Backup): Backup {
-  const data = backup.schemaVersion < 2 ? { ...backup.data, profile: backup.data.profile.map(upgradeProfile) } : backup.data
+  const data = backup.schemaVersion < 3 ? { ...backup.data, profile: backup.data.profile.map(upgradeProfile) } : backup.data
   return { ...backup, schemaVersion: SCHEMA_VERSION, data }
 }
 
