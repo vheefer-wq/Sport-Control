@@ -98,6 +98,9 @@ for (const [width, height] of [[360, 640], [390, 844], [430, 932]] as const) {
       await page.goto('/#/voortgang')
       await checkLayout(page, 'voortgang leeg')
       await shot(page, `${width}-10-voortgang-leeg`)
+      await page.goto('/#/gewichten')
+      await checkLayout(page, 'gewichten leeg')
+      await shot(page, `${width}-10-gewichten-leeg`)
       await page.goto('/#/vandaag')
       await startWorkout(page)
       await checkLayout(page, 'eerste set')
@@ -112,7 +115,7 @@ for (const [width, height] of [[360, 640], [390, 844], [430, 932]] as const) {
       const backup = await eightWeeks()
       await onboard(page)
       await importBackup(page, backup)
-      for (const [path, name] of [['vandaag', '20-vandaag'], ['schema', '21-schema'], ['voortgang', '22-voortgang'], ['voortgang/bankdrukken', '23-oefening'], ['voortgang/plank', '23-plank'], ['profiel', '24-profiel'], ['profiel/spiergroepen', '25-spiergroepen'], ['profiel/oefeningen', '25-oefeningen'], ['profiel/gewichten', '25-gewichten'], ['profiel/rust', '25-rust'], ['profiel/duur', '25-duur'], [`resultaat/${backup.data.sessions.sort((a, b) => a.startedAt - b.startedAt).at(-1)!.id}`, '30-resultaat']] as const) {
+      for (const [path, name] of [['vandaag', '20-vandaag'], ['schema', '21-schema'], ['voortgang', '22-voortgang'], ['gewichten', '22-gewichten'], ['gewichten/bankdrukken', '23-oefening'], ['gewichten/plank', '23-plank'], ['profiel', '24-profiel'], ['profiel/spiergroepen', '25-spiergroepen'], ['profiel/oefeningen', '25-oefeningen'], ['profiel/gewichten', '25-gewichten'], ['profiel/rust', '25-rust'], ['profiel/duur', '25-duur'], [`resultaat/${backup.data.sessions.sort((a, b) => a.startedAt - b.startedAt).at(-1)!.id}`, '30-resultaat']] as const) {
         await page.goto(`/#/${path}`)
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
         await checkLayout(page, name)
@@ -127,7 +130,7 @@ for (const [width, height] of [[360, 640], [390, 844], [430, 932]] as const) {
       await page.getByRole('button', { name: 'Aanpassen' }).click()
       await checkLayout(page, 'dag aanpassen')
       await shot(page, `${width}-27-dag-aanpassen`)
-      await page.getByRole('main').getByRole('listitem').first().getByRole('button').first().click()
+      await page.getByRole('region').first().getByRole('listitem').first().getByRole('button').first().click()
       await checkLayout(page, 'oefening')
       await shot(page, `${width}-28-oefening-detail`)
 

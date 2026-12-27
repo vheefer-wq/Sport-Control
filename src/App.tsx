@@ -6,17 +6,18 @@ import { repo } from './data/repo.ts'
 import { t } from './i18n/nl.ts'
 import { Onboarding } from './screens/Onboarding.tsx'
 import { Profile, ProfileSetting, type SettingId } from './screens/Profile.tsx'
-import { ExerciseProgress, Progress } from './screens/Progress.tsx'
-import { DayScreen, Schema } from './screens/Schema.tsx'
+import { Progress } from './screens/Progress.tsx'
+import { DayPlan, Schema } from './screens/Schema.tsx'
 import { Summary } from './screens/Summary.tsx'
 import { Today } from './screens/Today.tsx'
+import { ExerciseProgress, Weights } from './screens/Weights.tsx'
 import { Workout } from './screens/Workout.tsx'
 import { Button } from './ui/controls.tsx'
 import { requestPersistence } from './ui/device.ts'
 import { Icon } from './ui/icons.tsx'
 import { go, useRoute } from './ui/router.ts'
 
-const TABS = ['vandaag', 'schema', 'voortgang', 'profiel'] as const
+const TABS = ['vandaag', 'schema', 'gewichten', 'voortgang', 'profiel'] as const
 const SETTINGS: SettingId[] = ['spiergroepen', 'ervaring', 'apparaten', 'oefeningen', 'duur', 'gewichten', 'rust', 'verborgen']
 
 export function App() {
@@ -63,7 +64,8 @@ function Router({ onUpdate }: { onUpdate: (() => void) | null }) {
     <>
       <div className="pb-[calc(72px+var(--safe-bottom))]">
         {tab === 'vandaag' && <Today />}
-        {tab === 'schema' && (isDate ? <DayScreen key={detail} date={detail!} /> : <Schema />)}
+        {tab === 'schema' && (isDate ? <DayPlan key={detail} date={detail!} /> : <Schema />)}
+        {tab === 'gewichten' && (detail ? <ExerciseProgress key={detail} id={detail} /> : <Weights />)}
         {tab === 'voortgang' && (detail ? <ExerciseProgress key={detail} id={detail} /> : <Progress />)}
         {tab === 'profiel' && <Profile />}
       </div>

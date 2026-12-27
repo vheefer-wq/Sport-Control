@@ -142,6 +142,25 @@ export function moveFixedDay(plan: Pick<Program, 'dayOverrides'> & { days: Fixed
   return swap
 }
 
+/**
+ * Wisselt wat er op twee datums staat, eenmalig; zo werkt slepen in de week.
+ * Komt de training uit het verleden, dan kan er niets terug naar die dag en schuift de rest door.
+ */
+export function swapFixedDates(plan: Pick<Program, 'dayOverrides'> & { days: FixedDay[] }, sessions: DoneSession[], from: ISODate, to: ISODate, today: ISODate): Program['dayOverrides'] {
+  if (from < today) return moveFixedDay(plan, sessions, from, to)
+  const { days, dayOverrides } = plan
+  const dayId = fixedOn(from, days, dayOverrides)
+  if (!dayId || from === to) return dayOverrides
+  const there = usedDates({ queue: [], ...plan }, sessions).has(to) ? undefined : fixedOn(to, days, dayOverrides)
+  const next = { ...dayOverrides }
+  place(next, days, to, dayId)
+  place(next, days, from, there)
+  return next
+}
+
+/** In de doorlopende rij wisselen twee trainingen van plek. */
+export const swapInQueue = (queue: string[], a: string, b: string): string[] => queue.map((id) => (id === a ? b : id === b ? a : id))
+
 /** Trainingen van de afgelopen 6 dagen die nog niet gedaan of verplaatst zijn. */
 export function openTrainings(plan: Plan, sessions: DoneSession[], today: ISODate): { dayId: string; date: ISODate }[] {
   if (!hasFixedDays(plan.days)) return []

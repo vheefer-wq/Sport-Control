@@ -1,8 +1,8 @@
-import { addDays, toISO } from '../engine/dates.ts'
+import { addDays, toISO, daysBetween } from '../engine/dates.ts'
 import { workoutMinutes } from '../engine/duration.ts'
 import { generateProgram, nextExercise, sortWorkout } from '../engine/generator.ts'
 import { advise, configFor } from '../engine/progression.ts'
-import { completeInQueue, hasFixedDays, moveFixedDay, moveTrainingDay, promoteInQueue, skipFixedDay, swapProgramDays, swapWeekdays } from '../engine/schedule.ts'
+import { completeInQueue, hasFixedDays, moveFixedDay, moveTrainingDay, promoteInQueue, skipFixedDay, swapProgramDays, swapWeekdays, buildSchedule, swapFixedDates, swapInQueue } from '../engine/schedule.ts'
 import { afterSet, dayOfSession, moveInGroups, moveItem, nextOpen, recheckEntry } from '../engine/session.ts'
 import { newRecord, toExerciseSessions, type RecordKind } from '../engine/stats.ts'
 import { groupOf } from '../engine/types.ts'
@@ -268,6 +268,19 @@ export function createActions(repo: Repository, now: () => number = Date.now) {
       const [{ trainingDays }, sessions] = [await profileOf(), await repo.listSessions()]
       await editOverrides((p) => (hasFixedDays(p.days) ? moveFixedDay(p, sessions, from, to) : moveTrainingDay(p.dayOverrides, trainingDays, from, to)))
     }),
+    /** Slepen in de week: de training gaat naar `to`; wat daar stond komt ervoor terug. */
+    swapDates: (from: ISODate, to: ISODate) => repo.transaction(async () => {
+      const [{ trainingDays }, sessions, program] = [await profileOf(), await repo.listSessions(), await programOf()]
+      const today = toISO(now())
+      if (hasFixedDays(program.days)) return editOverrides((p) => swapFixedDates(p, sessions, from, to, today))
+      const last = from > to ? from : to
+      const plan = buildSchedule(program, trainingDays, sessions, today, daysBetween(today, last) + 1, today)
+      const [a, b] = [from, to].map((date) => plan.find((d) => d.date === date)?.dayId)
+      if (a && b) return editProgram((p) => ({ ...p, queue: swapInQueue(p.queue, a, b) }))
+      return editOverrides((p) => moveTrainingDay(p.dayOverrides, trainingDays, from, to))
+    }),
+    /** Zet het rooster terug zoals het voor het slepen was. */
+    restorePlan: ({ dayOverrides, queue }: Pick<Program, 'dayOverrides' | 'queue'>) => editProgram((p) => ({ ...p, dayOverrides, queue })),
     /** Deze keer niet. In de doorlopende rij schuift de training door; bij een vaste dag vervalt hij eenmalig. */
     skipDay: (date: ISODate) => editOverrides((p) => (hasFixedDays(p.days) ? skipFixedDay(p.dayOverrides, p.days, date) : { ...p.dayOverrides, [date]: false })),
     /** Voortaan op een andere weekdag; staat daar al een training, dan wisselen ze. */

@@ -98,6 +98,31 @@ export function progressSeries(exercise: Exercise, history: ExerciseSession[]): 
   })
 }
 
+export interface Growth {
+  /** Zonder gewicht telt het beste aantal herhalingen of seconden. */
+  unit: 'gewicht' | 'aantal'
+  from: number
+  to: number
+  delta: number
+  percent: number | null
+  values: number[]
+  times: number
+}
+
+/** Groei tussen de eerste en laatste training. Een lichtere week telt niet mee. */
+export function growthOf(exercise: Exercise, history: ExerciseSession[]): Growth | null {
+  const real = history.filter((h) => !h.light)
+  if (real.length === 0) return null
+  const bare = exercise.weightMode === 'lichaam' && real.every((h) => workingWeight(h) === 0)
+  const values = real.map((h) => (bare ? Math.max(...h.sets.map((s) => s.reps)) : workingWeight(h)))
+  const from = values[0]!
+  const to = values.at(-1)!
+  return {
+    unit: bare ? 'aantal' : 'gewicht', from, to, delta: Math.round((to - from) * 100) / 100,
+    percent: from > 0 && exercise.weightMode !== 'band' ? Math.round(((to - from) / from) * 100) : null, values, times: real.length,
+  }
+}
+
 export type Insight =
   | { type: 'gewicht'; exerciseId: string; delta: number; weeks: number }
   | { type: 'herhalingen'; exerciseId: string; delta: number; weeks: number }

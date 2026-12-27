@@ -1,7 +1,7 @@
 /** Alle interfaceteksten. Een tweede taal is een tweede bestand met dezelfde vorm. */
 import { fromISO, weekdayOf } from '../engine/dates.ts'
 import type { FitSuggestion } from '../engine/duration.ts'
-import type { Insight, RecordKind } from '../engine/stats.ts'
+import type { Growth, Insight, RecordKind } from '../engine/stats.ts'
 import { groupOf, MUSCLES } from '../engine/types.ts'
 import type { Advice, BodyPart, DayKind, Equipment, Exercise, Experience, ISODate, Load, Muscle, Reason, Weekday } from '../engine/types.ts'
 
@@ -134,7 +134,7 @@ export const t = {
   weight, setShort, setsSummary, reason, fit, clock,
   close: 'Sluiten', back: 'Terug', cancel: 'Annuleren', save: 'Opslaan', next: 'Volgende', done: 'Klaar', remove: 'Verwijderen', yes: 'Ja',
   loading: 'Laden', comma: 'Komma',
-  tabs: { vandaag: 'Vandaag', schema: 'Schema', voortgang: 'Voortgang', profiel: 'Profiel', label: 'Hoofdmenu' },
+  tabs: { vandaag: 'Vandaag', schema: 'Schema', gewichten: 'Gewichten', voortgang: 'Voortgang', profiel: 'Profiel', label: 'Hoofdmenu' },
 
   experience: {
     beginner: ['Beginner', 'Minder dan een jaar training'],
@@ -221,11 +221,12 @@ export const t = {
   move: {
     button: 'Verschuif', title: (name: string) => `Verschuif ${name.toLowerCase()}`, how: 'Hoe lang?', once: 'Alleen deze keer', weekly: 'Elke week',
     free: 'Vrij', pushes: (name: string) => `${name} schuift door`, swaps: (name: string) => `Wisselt met ${name.toLowerCase()}`,
-    skip: 'Sla deze keer over', rest: 'Rust op deze dag', reset: 'Terug naar vast rooster',
+    skip: 'Sla deze keer over', rest: 'Rust op deze dag', reset: 'Terug naar vast rooster', drag: 'Sleep een training aan de streepjes naar een andere dag.', undo: 'Terug',
+    moved: (name: string, day: Weekday) => `${name}: ${weekdays[day].toLowerCase()}`, movedWeekly: (name: string, day: Weekday) => `${name}: voortaan op ${weekdays[day].toLowerCase()}`,
   },
 
   schema: {
-    title: 'Schema', fromToday: 'Vanaf vandaag', range: (from: ISODate, to: ISODate) => `${dayMonth(from)} tot en met ${dayMonth(to)}`, previous: 'Vorige week', following: 'Volgende week', rest: 'Rust', done: 'Gedaan', today: 'Vandaag',
+    title: 'Schema', view: 'Weergave', week: 'Week', day: 'Dag', thisWeek: 'Deze week', nextWeek: 'Volgende week', open: 'Nog open', range: (from: ISODate, to: ISODate) => `${dayMonth(from)} tot en met ${dayMonth(to)}`, previous: 'Vorige week', following: 'Volgende week', rest: 'Rust', done: 'Gedaan', today: 'Vandaag',
     volume: 'Sets per week', volumeHint: 'Volgens je schema. Doel: 10 tot 20 per spiergroep.', volumeLow: (names: string) => `Weinig sets voor ${names}. Een extra oefening of sportdag helpt.`, volumeHigh: (names: string) => `Veel sets voor ${names}. Minder is hier waarschijnlijk genoeg.`,
     status: { 'veel-te-laag': 'weinig', laag: 'iets laag', goed: 'goed', hoog: 'iets hoog', 'veel-te-hoog': 'veel' },
     first: 'Doe deze eerst', trainNow: 'Start deze training', add: 'Oefening toevoegen', addTitle: 'Kies een oefening', shortage: 'Minder dan gekozen', edit: 'Aanpassen', editDone: 'Klaar met aanpassen',
@@ -240,6 +241,22 @@ export const t = {
     plan: (e: Exercise, sets: number, min: number, max: number) => `${sets} x ${min === max ? min : `${min} tot ${max}`}${isTime(e) ? ' s' : ''}`,
   },
 
+  weights: {
+    title: 'Gewichten',
+    headline: (up: number, total: number) => (total === 0 ? 'Nog geen groei te zien' : up === 0 ? 'Nog niets zwaarder' : `${up} van ${plural(total, 'oefening', 'oefeningen')} omhoog`),
+    hint: (total: number) => (total === 0 ? 'Na 2 trainingen met dezelfde oefening zie je hier hoeveel je groeit.' : 'Eerste training in deze periode vergeleken met je laatste.'),
+    start: 'Start', now: 'Nu', growth: 'Groei', next: 'Volgende keer', steady: 'Gelijk', notYet: 'Nog niet gedaan',
+    delta: (e: Exercise, g: Growth) => {
+      if (g.delta === 0) return 'Gelijk'
+      const n = `${g.delta > 0 ? '+' : '-'}${num(Math.abs(g.delta))}`
+      return g.unit === 'aantal' ? `${n}${isTime(e) ? ' s' : ' x'}` : e.weightMode === 'band' ? `${n} band` : `${n} kg`
+    },
+    percent: (p: number) => `${p > 0 ? '+' : p < 0 ? '-' : ''}${Math.abs(p)}%`,
+    value: (e: Exercise, unit: Growth['unit'], v: number) => (unit === 'aantal' ? `${v}${isTime(e) ? ' s' : ' x'}` : weight(e, v)),
+    fromTo: (e: Exercise, g: Growth) => (g.unit === 'gewicht' && e.weightMode !== 'band' ? `${num(g.from)} naar ${num(g.to)} kg` : `${num(g.from)} naar ${num(g.to)}${isTime(e) ? ' s' : ''}`),
+    perExercise: 'Gewicht per oefening',
+  },
+
   progress: {
     title: 'Voortgang', periods: { '4w': '4 weken', '3m': '3 maanden', '1j': '1 jaar', alles: 'Alles' }, periodLabel: 'Periode',
     insight: (i: Insight, name: (id: string) => string): string => {
@@ -249,7 +266,7 @@ export const t = {
       return i.sessions === 0 ? 'Nog geen trainingen' : `${plural(i.sessions, 'training', 'trainingen')} gedaan`
     },
     insightHint: (i: Insight) => (i.type === 'te-weinig' ? (i.sessions === 0 ? 'Na je eerste training zie je hier je cijfers.' : 'Een trend verschijnt na 3 keer dezelfde oefening, over minstens 2 weken.') : 'Je sterkste resultaat in deze periode.'),
-    muscles: 'Sets deze week', musclesHint: 'Gedaan sinds maandag. Doel: 10 tot 20. Meehelpende spieren tellen half.', legendFull: '10 of meer', legendDim: '1 tot 10', perWeek: 'Trainingen per week', planned: (n: number) => `Planning: ${n}`, exercises: 'Oefeningen', none: 'Nog geen oefeningen in deze periode.',
+    muscles: 'Sets deze week', musclesHint: 'Gedaan sinds maandag. Doel: 10 tot 20. Meehelpende spieren tellen half.', legendFull: '10 of meer', legendDim: '1 tot 10', perWeek: 'Trainingen per week', planned: (n: number) => `Planning: ${n}`,
     weekBar: (iso: ISODate, n: number) => `Week van ${fromISO(iso).getDate()} ${months[fromISO(iso).getMonth()]!.slice(0, 3)}: ${n}`,
     chartWeight: 'Werkgewicht', chartE1rm: 'Geschat 1RM', chartReps: 'Herhalingen per training', chartSeconds: 'Seconden per training', chartBand: 'Band', chartFew: 'De grafiek verschijnt na 2 trainingen met deze oefening.',
     records: 'Records', maxWeight: 'Zwaarste gewicht', maxBand: 'Zwaarste band', maxE1rm: 'Geschat 1RM', maxReps: 'Meeste herhalingen', maxTime: 'Langste tijd', history: 'Eerdere sets', times: (n: number) => plural(n, 'training', 'trainingen'), light: 'Lichtere week', noSets: 'Nog geen sets gedaan.',

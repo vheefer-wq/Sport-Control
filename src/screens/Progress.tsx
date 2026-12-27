@@ -1,33 +1,17 @@
-import { useState } from 'react'
-import { getExercise, hasExercise } from '../data/exercises.ts'
+import { getExercise } from '../data/exercises.ts'
 import { useAppData, useSets } from '../data/hooks.ts'
-import { addDays, fromISO, toISO, weekStart } from '../engine/dates.ts'
-import { mainInsight, progressSeries, recordsOf, setsPerMuscle, toExerciseSessions, trainingsPerWeek, VOLUME_TARGET } from '../engine/stats.ts'
-import { MUSCLES, type Exercise, type SetLog } from '../engine/types.ts'
+import { fromISO, toISO, weekStart } from '../engine/dates.ts'
+import { mainInsight, setsPerMuscle, toExerciseSessions, trainingsPerWeek, VOLUME_TARGET } from '../engine/stats.ts'
+import { MUSCLES, type SetLog } from '../engine/types.ts'
 import { num, t } from '../i18n/nl.ts'
 import { BodyMap } from '../ui/BodyMap.tsx'
-import { LineChart, Sparkline, WeekBars } from '../ui/Charts.tsx'
-import { Segmented, SubHeader } from '../ui/controls.tsx'
+import { WeekBars } from '../ui/Charts.tsx'
+import { Button, Segmented } from '../ui/controls.tsx'
 import { useToday } from '../ui/device.ts'
 import { FitTitle } from '../ui/FitTitle.tsx'
-import { back, go } from '../ui/router.ts'
-
-type Period = keyof typeof t.progress.periods
-const DAYS: Record<Period, number | null> = { '4w': 28, '3m': 91, '1j': 365, alles: null }
-const PERIODS = (Object.keys(DAYS) as Period[]).map((value) => ({ value, label: t.progress.periods[value] }))
-/** Onthoudt de keuze bij wisselen tussen overzicht en oefening. */
-let remembered: Period = '3m'
-
-function usePeriod() {
-  const [period, set] = useState<Period>(remembered)
-  const today = useToday()
-  const length = DAYS[period]
-  const from = length === null ? 0 : fromISO(addDays(today, -length)).getTime()
-  return { period, from, setPeriod: (p: Period) => { remembered = p; set(p) } }
-}
-
-const chartValues = (e: Exercise, points: ReturnType<typeof progressSeries>) =>
-  e.weightMode === 'lichaam' && points.every((p) => p.weight === 0) ? points.map((p) => p.reps) : points.map((p) => p.weight)
+import { Icon } from '../ui/icons.tsx'
+import { go } from '../ui/router.ts'
+import { PERIODS, usePeriod } from './usePeriod.ts'
 
 export function Progress() {
   const { profile, sessions } = useAppData()
@@ -79,72 +63,7 @@ export function Progress() {
         <WeekBars key={period} data={weeks} planned={profile.trainingDays.length} plannedLabel={t.progress.planned(profile.trainingDays.length)} describe={t.progress.weekBar} startLabel={t.dateShort(weeks[0]!.week)} endLabel={weeks.length > 1 ? t.dateShort(weeks.at(-1)!.week) : ''} />
       </section>}
 
-      <section className="mt-11">
-        <h2 className="title px-5 text-[24px]">{t.progress.exercises}</h2>
-        {histories.length === 0 && <p className="mt-2 px-5 text-muted">{t.progress.none}</p>}
-        <ul className="mt-2">
-          {histories.map(({ exercise, history }) => {
-            const points = progressSeries(exercise, history)
-            return (
-              <li key={exercise.id}>
-                <button type="button" onClick={() => go(`voortgang/${exercise.id}`)} className="press flex min-h-[68px] w-full items-center gap-4 px-5 text-left">
-                  <span className="min-w-0 flex-1"><span className="block font-[680]">{exercise.name}</span><span className="label">{t.progress.times(history.length)}</span></span>
-                  <Sparkline values={chartValues(exercise, points)} />
-                  <span className="title w-[84px] shrink-0 text-right text-[17px]">{points.at(-1)!.weight > 0 ? t.weight(exercise, points.at(-1)!.weight) : `${Math.max(...history.at(-1)!.sets.map((s) => s.reps))} ${exercise.metric === 'seconden' ? 's' : 'x'}`}</span>
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-      </section>
-    </main>
-  )
-}
-
-export function ExerciseProgress({ id }: { id: string }) {
-  const { sessions } = useAppData()
-  const sets = useSets({ exerciseId: id })
-  const { period, from, setPeriod } = usePeriod()
-  if (!sets || !hasExercise(id)) return null
-  const e = getExercise(id)
-  const history = toExerciseSessions(sets, sessions)
-  const visible = history.filter((h) => h.date >= from)
-  const points = progressSeries(e, visible)
-  const records = recordsOf(e, sets)
-  const byReps = e.weightMode === 'lichaam' && points.every((p) => p.weight === 0)
-  const time = e.metric === 'seconden'
-  const label = byReps ? (time ? t.progress.chartSeconds : t.progress.chartReps) : e.weightMode === 'band' ? t.progress.chartBand : t.progress.chartWeight
-  const unit = byReps ? (time ? ' s' : '') : e.weightMode === 'band' ? '' : ' kg'
-  const showE1rm = points.filter((p) => p.e1rm !== null).length >= 2
-  const rows: [string, string | null][] = [
-    [e.weightMode === 'band' ? t.progress.maxBand : t.progress.maxWeight, records.weight === null ? null : t.weight(e, records.weight)],
-    [t.progress.maxE1rm, records.e1rm === null ? null : `${t.whole(records.e1rm)} kg`],
-    [time ? t.progress.maxTime : t.progress.maxReps, records.reps === null ? null : `${records.reps}${time ? ' s' : ''}`],
-  ]
-  return (
-    <main className="pb-10">
-      <SubHeader onBack={() => back('voortgang')} title={t.muscle(e.primary)} />
-      <div className="px-5">
-        <FitTitle max={44} className="pt-3" text={e.name} />
-        {sets.length === 0 ? <p className="mt-5 text-muted">{t.progress.noSets}</p> : <>
-          <div className="mt-6 mb-7"><Segmented label={t.progress.periodLabel} options={PERIODS} value={period} onChange={setPeriod} /></div>
-          {points.length >= 2 ? (
-            <LineChart key={period} dates={points.map((p) => p.date)} unit={unit} dateLabel={(d) => t.dateShort(toISO(d))} hint={t.progress.chartHint}
-              label={t.progress.chartLabel(label, `${num(chartValues(e, points)[0]!)}${unit}`, `${num(chartValues(e, points).at(-1)!)}${unit}`)}
-              series={[{ label, values: chartValues(e, points) }, ...(showE1rm ? [{ label: t.progress.chartE1rm, values: points.map((p) => p.e1rm), dashed: true }] : [])]} />
-          ) : <p className="text-muted">{t.progress.chartFew}</p>}
-          <h2 className="title mt-10 text-[24px]">{t.progress.records}</h2>
-          <dl className="mt-3 flex flex-col gap-3">
-            {rows.map(([name, value]) => value && <div key={name} className="flex items-baseline justify-between"><dt>{name}</dt><dd className="display text-[28px] text-accent">{value}</dd></div>)}
-          </dl>
-          <h2 className="title mt-10 text-[24px]">{t.progress.history}</h2>
-          <ul className="mt-2">
-            {[...history].reverse().map((h) => (
-              <li key={h.sessionId} className="flex min-h-[54px] items-center justify-between gap-4"><span className="label shrink-0">{t.dateYear(toISO(h.date))}{h.light && <span className="block">{t.progress.light}</span>}</span><span className="text-right font-[620]">{t.setsSummary(e, h.sets)}</span></li>
-            ))}
-          </ul>
-        </>}
-      </div>
+      <div className="mt-11 px-5"><Button className="min-h-14 w-full !justify-between" onClick={() => go('gewichten')}>{t.weights.perExercise}<Icon name="forward" className="text-muted" /></Button></div>
     </main>
   )
 }

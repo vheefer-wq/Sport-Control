@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { getExercise } from '../src/data/exercises.ts'
 import { afterSet, currentTarget, groupByMuscle, moveInGroups, moveItem, nextOpen, recheckEntry, restRemaining } from '../src/engine/session.ts'
-import { mainInsight, newRecord, plannedWeeklySets, sessionVolume, setsPerMuscle, toExerciseSessions, trainingsPerWeek } from '../src/engine/stats.ts'
+import { growthOf, mainInsight, newRecord, plannedWeeklySets, sessionVolume, setsPerMuscle, toExerciseSessions, trainingsPerWeek } from '../src/engine/stats.ts'
 import type { Session, SessionEntry, SetLog } from '../src/engine/types.ts'
 import { NOW, session as past } from './helpers.ts'
 
@@ -92,6 +92,13 @@ describe('cijfers', () => {
     expect(mainInsight([{ exercise: bench, history }], 4)).toEqual({ type: 'gewicht', exerciseId: 'bankdrukken', delta: 7.5, weeks: 6 })
     expect(mainInsight([{ exercise: bench, history: history.slice(2) }], 2)).toEqual({ type: 'te-weinig', sessions: 2 })
     expect(mainInsight([{ exercise: bench, history: weeks.map((d) => past(d, 60, [8, 8, 8])) }], 4)).toMatchObject({ type: 'gelijk', weight: 60 })
+  })
+  it('groei per oefening: eerste tegen laatste training', () => {
+    const history = [28, 14, 0].map((d, i) => past(d, 60 + i * 2.5, [8, 8, 8]))
+    expect(growthOf(bench, history)).toMatchObject({ unit: 'gewicht', from: 60, to: 65, delta: 5, percent: 8, times: 3 })
+    expect(growthOf(bench, [...history, { ...past(0, 50, [8]), light: true }])).toMatchObject({ to: 65 })
+    expect(growthOf(bench, [])).toBeNull()
+    expect(growthOf(getExercise('plank'), [past(7, 0, [30, 25]), past(0, 0, [40, 30])])).toMatchObject({ unit: 'aantal', delta: 10 })
   })
   it('telt trainingen per week vanaf maandag', () => {
     const at = (d: number) => ({ startedAt: new Date(2026, 5, d, 18).getTime(), finishedAt: 1 })

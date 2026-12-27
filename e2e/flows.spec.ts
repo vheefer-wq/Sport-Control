@@ -1,7 +1,7 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { chooseWeight, importBackup, mainButton, onboard, onMonday, startWorkout } from './helpers.ts'
-import { eightWeeks, standstill } from './seed.ts'
+import { eightWeeks, ownDays, standstill } from './seed.ts'
 
 test('onboarding met standaardkeuzes in hooguit 9 tikken', async ({ page }) => {
   expect(await onboard(page)).toBeLessThanOrEqual(9)
@@ -228,7 +228,7 @@ test('offline: herladen en trainen zonder netwerk', async ({ page, context }) =>
   await chooseWeight(page, '40')
   await mainButton(page).click()
   await expect(page.getByText('Set 2 van 3')).toBeVisible()
-  for (const tab of ['schema', 'voortgang', 'profiel']) { await page.goto(`/#/${tab}`); await expect(page.getByRole('heading', { level: 1 })).toBeVisible() }
+  for (const tab of ['schema', 'gewichten', 'voortgang', 'profiel']) { await page.goto(`/#/${tab}`); await expect(page.getByRole('heading', { level: 1 })).toBeVisible() }
 })
 
 test('exporteren, wissen en importeren geeft dezelfde data', async ({ page }) => {
@@ -249,7 +249,7 @@ test('exporteren, wissen en importeren geeft dezelfde data', async ({ page }) =>
   expect((await save()).data).toEqual(before.data)
 })
 
-test('rooster: begint vandaag, verschuiven is twee tikken, elke week kan ook', async ({ page }) => {
+test('rooster: van maandag tot en met zondag, verschuiven is twee tikken, elke week kan ook', async ({ page }) => {
   await onMonday(page)
   await onboard(page)
   const main = page.getByRole('main')
@@ -319,8 +319,8 @@ test('schema: dag verschuiven en oefening voor altijd vervangen', async ({ page 
   await page.getByRole('main').getByRole('listitem').first().getByRole('button').first().click()
   await page.getByRole('button', { name: 'Verschuif', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: /^Morgen/ }).click()
-  await expect(page.getByRole('heading', { level: 1, name: /Borst, rug/ })).toBeVisible()
-  const first = page.getByRole('main').getByRole('listitem').first()
+  await expect(page.getByRole('heading', { level: 2, name: /Borst, rug/ })).toBeVisible()
+  const first = page.getByRole('region', { name: 'Borst', exact: true }).getByRole('listitem').first()
   const old = await first.locator('.title').innerText()
   await first.getByRole('button').first().click()
   await page.getByRole('button', { name: 'Vervang', exact: true }).click()
@@ -338,4 +338,63 @@ test('apparaten wijzigen bouwt een schema zonder die apparaten', async ({ page }
   await expect(page).toHaveURL(/#\/profiel$/)
   await page.goto('/#/vandaag')
   await expect(page.getByRole('main').getByText('Squat zonder gewicht').or(page.getByRole('main').getByText('Lunges achterwaarts')).first()).toBeVisible()
+})
+
+/** Sleept met de vinger, in stapjes, zoals op een telefoon. */
+async function dragTo(page: Page, from: string, to: string, whileHeld?: () => Promise<void>) {
+  const rows = page.getByRole('main').getByRole('listitem')
+  const box = async (day: string) => (await rows.filter({ has: page.getByRole('button', { name: new RegExp(`^${day}`) }) }).boundingBox())!
+  const grip = (await rows.filter({ has: page.getByRole('button', { name: new RegExp(`^${from}`) }) }).getByRole('button', { name: /^Verschuif/ }).boundingBox())!
+  const x = grip.x + grip.width / 2
+  const y = grip.y + grip.height / 2
+  const target = await box(to)
+  const cdp = await page.context().newCDPSession(page)
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: number) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at === undefined ? [] : [{ x, y: at }] })
+  await send('touchStart', y)
+  for (let i = 1; i <= 8; i++) await send('touchMove', y + ((target.y + target.height / 2 - y) * i) / 8)
+  await whileHeld?.()
+  await send('touchEnd')
+}
+
+test('week: trainingen verslepen, terugzetten en elke week', async ({ page }) => {
+  await onMonday(page)
+  await onboard(page)
+  await importBackup(page, await ownDays(new Date(2026, 5, 15, 10).getTime()))
+  await page.goto('/#/schema')
+  const row = (day: string, name: string) => page.getByRole('button', { name: new RegExp(`^${day}.*, ${name}$`) })
+  await expect(row('Maandag', 'Borst en triceps')).toBeVisible()
+  await dragTo(page, 'Maandag', 'Woensdag', async () => { if (process.env.SHOTS) { await page.waitForTimeout(250); await page.screenshot({ path: `${process.env.SHOTS}/slepen.png` }) } })
+  await expect(row('Woensdag', 'Borst en triceps')).toBeVisible()
+  await expect(row('Maandag', 'Benen')).toBeVisible()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await page.getByRole('button', { name: 'Terug', exact: true }).click()
+  await expect(row('Maandag', 'Borst en triceps')).toBeVisible()
+  // Naar een rustdag, en dan voortaan.
+  await dragTo(page, 'Dinsdag', 'Zondag')
+  await expect(row('Zondag', 'Biceps en rug')).toBeVisible()
+  await expect(row('Dinsdag', 'Rust')).toBeVisible()
+  await page.getByRole('button', { name: 'Elke week' }).click()
+  await page.getByRole('button', { name: 'Volgende week' }).click()
+  await expect(row('Zondag', 'Biceps en rug')).toBeVisible()
+  await expect(row('Dinsdag', 'Rust')).toBeVisible()
+  // Een tik op de greep opent de lijst met dagen.
+  await page.getByRole('button', { name: /^Verschuif/ }).first().click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+})
+
+test('dagplanning en gewichten per oefening', async ({ page }) => {
+  await onboard(page)
+  await importBackup(page, await eightWeeks())
+  await page.goto('/#/schema')
+  await page.getByRole('radio', { name: 'Dag', exact: true }).click()
+  await expect(page.getByRole('list', { name: 'Week' }).getByRole('listitem')).toHaveCount(7)
+  await expect(page.getByRole('heading', { level: 3, name: /oefening/ }).first()).toBeVisible()
+  await expect(page.getByText(/^\d x .*, [\d,]+ kg/).first()).toBeVisible()
+  await page.getByRole('radio', { name: 'Week', exact: true }).click()
+  await expect(page.getByText('Sleep een training')).toBeVisible()
+  await page.getByRole('navigation').getByRole('button', { name: 'Gewichten' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: /van \d+ oefeningen omhoog/ })).toBeVisible()
+  await page.getByRole('main').getByRole('button', { name: /Bankdrukken/ }).first().click()
+  await expect(page.getByText('Groei', { exact: true })).toBeVisible()
+  await expect(page.getByRole('img', { name: /^Werkgewicht/ })).toBeVisible()
 })

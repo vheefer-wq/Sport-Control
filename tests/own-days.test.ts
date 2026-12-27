@@ -12,7 +12,7 @@ import { addDays, DAY_MS, fromISO } from '../src/engine/dates.ts'
 import { allMuscles } from '../src/engine/duration.ts'
 import { canDo, clashes, generateProgram, proposeDayMuscles } from '../src/engine/generator.ts'
 import { advise, configFor } from '../src/engine/progression.ts'
-import { buildSchedule, moveFixedDay, openTrainings, skipFixedDay, spreadDays, swapProgramDays, swapWeekdays } from '../src/engine/schedule.ts'
+import { buildSchedule, moveFixedDay, openTrainings, skipFixedDay, spreadDays, swapFixedDates, swapInQueue, swapProgramDays, swapWeekdays } from '../src/engine/schedule.ts'
 import { MUSCLES, type Profile } from '../src/engine/types.ts'
 import { t } from '../src/i18n/nl.ts'
 import { NOW, profile, session } from './helpers.ts'
@@ -24,6 +24,28 @@ const done = (date: string, dayId: string) => ({ id: `s-${date}`, dayId, started
 
 /** Eerst alle even, dan alle oneven plekken. */
 const mix = <T,>(list: T[]): T[] => [...list.filter((_, i) => i % 2 === 0), ...list.filter((_, i) => i % 2 === 1)]
+
+describe('slepen in de week', () => {
+  const program = make(own())
+  const on = (overrides: typeof program.dayOverrides, sessions: ReturnType<typeof done>[] = [], today = MON) => buildSchedule({ ...program, dayOverrides: overrides }, [0, 2, 4], sessions, MON, 7, today).map((d) => d.dayId)
+  const [a, b, c] = program.days.map((d) => d.id)
+  const at = (n: number) => addDays(MON, n)
+  it('wisselt twee trainingen, en alleen deze keer', () => {
+    const next = swapFixedDates(program, [], at(0), at(2), MON)
+    expect(on(next)).toEqual([b, null, a, null, c, null, null])
+    expect(buildSchedule({ ...program, dayOverrides: next }, [0, 2, 4], [], at(7), 7, MON).map((d) => d.dayId)).toEqual([a, null, b, null, c, null, null])
+  })
+  it('op een rustdag blijft de oude dag vrij, en terugslepen laat niets achter', () => {
+    const next = swapFixedDates(program, [], at(0), at(1), MON)
+    expect(on(next)).toEqual([null, a, b, null, c, null, null])
+    expect(swapFixedDates({ ...program, dayOverrides: next }, [], at(1), at(0), MON)).toEqual({})
+  })
+  it('een gemiste training wisselt niet terug naar het verleden', () => {
+    const next = swapFixedDates(program, [], at(0), at(2), at(2))
+    expect(on(next, [], at(2))).toEqual([null, null, a, b, c, null, null])
+  })
+  it('wisselt in de doorlopende rij', () => { expect(swapInQueue(['a', 'b', 'c'], 'a', 'c')).toEqual(['c', 'b', 'a']) })
+})
 
 describe('zelf gekozen spiergroepen', () => {
   it('elke dag krijgt precies de gekozen spiergroepen en aantallen', () => {

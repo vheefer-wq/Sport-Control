@@ -180,8 +180,10 @@ export function SubHeader({ title, onBack, action }: { title?: string; onBack: (
   )
 }
 
-export function Toast({ message, action, onDone }: { message: string; action?: { label: string; onClick: () => void }; onDone: () => void }) {
+type ToastAction = { label: string; onClick: () => void }
+export function Toast({ message, action, second, onDone }: { message: string; action?: ToastAction; second?: ToastAction; onDone: () => void }) {
   const time = action ? 6000 : 3200
   useEffect(() => { const id = setTimeout(onDone, time); return () => clearTimeout(id) }, [message, time, onDone])
-  return <div className="fixed inset-x-5 bottom-[calc(96px+var(--safe-bottom))] z-40 mx-auto max-w-[520px] flex items-center rounded-[var(--radius-control)] bg-ink font-[620] text-bg"><span role="status" className="min-w-0 flex-1 px-5 py-4">{message}</span>{action && <button type="button" onClick={action.onClick} className="press min-h-14 shrink-0 px-5 font-[720] underline underline-offset-4">{action.label}</button>}</div>
+  const button = (a: ToastAction) => <button type="button" onClick={a.onClick} className={`press min-h-14 shrink-0 font-[720] underline underline-offset-4 ${second ? 'px-2.5 last:pr-5' : 'px-5'}`}>{a.label}</button>
+  return <div className="fixed inset-x-5 bottom-[calc(96px+var(--safe-bottom))] z-40 mx-auto max-w-[520px] flex items-center rounded-[var(--radius-control)] bg-ink font-[620] text-bg"><span role="status" className="min-w-0 flex-1 px-5 py-4">{message}</span>{second && button(second)}{action && button(action)}</div>
 }

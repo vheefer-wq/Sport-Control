@@ -64,7 +64,7 @@ export function ExerciseSheet({ exerciseId, inWorkout, dayId, plannedUid, onClos
       </ul>
       <div className="mt-4 flex flex-col gap-2">
         {dayId && plannedUid && <Button icon="swap" onClick={() => setReplacing(true)}>{t.workout.replace}</Button>}
-        <Button variant="quiet" onClick={() => { onClose(); go(`voortgang/${e.id}`) }}>{t.exercise.history}</Button>
+        <Button variant="quiet" onClick={() => { onClose(); go(`gewichten/${e.id}`) }}>{t.exercise.history}</Button>
         {custom && <Button variant="quiet" onClick={() => void actions.updatePrefs(exerciseId, { sets: undefined, repMin: undefined, repMax: undefined, restSec: undefined })}>{t.exercise.reset}</Button>}
       </div>
     </Sheet>
