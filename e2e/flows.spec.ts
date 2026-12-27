@@ -1,0 +1,178 @@
+import { expect, test } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import { chooseWeight, importBackup, mainButton, onboard, startWorkout } from './helpers.ts'
+import { eightWeeks } from './seed.ts'
+
+test('onboarding met standaardkeuzes in hooguit 8 tikken', async ({ page }) => {
+  expect(await onboard(page)).toBeLessThanOrEqual(8)
+})
+
+test('set volgens plan is één tik, een stap anders hooguit drie', async ({ page }) => {
+  await onboard(page)
+  await startWorkout(page)
+  await expect(page.getByText('Set 1 van 3')).toBeVisible()
+  await chooseWeight(page, '62,5')
+  await mainButton(page).click()
+  await expect(page.getByRole('button', { name: /Set 1 aanpassen: 62,5 x 8/ })).toBeVisible()
+  await expect(page.getByText('Set 2 van 3')).toBeVisible()
+  await expect(page.getByRole('timer')).toBeVisible()
+  // Precies één tik.
+  await mainButton(page).click()
+  await expect(page.getByRole('button', { name: /Set 2 aanpassen: 62,5 x 8/ })).toBeVisible()
+  // Twee tikken: één stap zwaarder en opslaan. Daarna schuift de volgende oefening vanzelf in beeld.
+  const first = await page.getByRole('heading', { level: 1 }).innerText()
+  await page.waitForTimeout(450)
+  await page.getByRole('button', { name: 'Gewicht omhoog' }).click()
+  await mainButton(page).click()
+  await expect(page.getByText('2 van 7')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: first })).toBeHidden()
+  await page.getByRole('button', { name: 'Oefeningen' }).click()
+  await page.getByRole('button', { name: `Sets van ${first}` }).click()
+  await expect(page.getByRole('button', { name: /Set 3 aanpassen: 65 x 8/ })).toBeVisible()
+})
+
+test('dubbel tikken slaat één set op', async ({ page }) => {
+  await onboard(page)
+  await startWorkout(page)
+  await chooseWeight(page, '50')
+  await mainButton(page).dblclick()
+  await expect(page.getByText('Set 2 van 3')).toBeVisible()
+  await page.waitForTimeout(500)
+  await expect(page.getByText('Set 2 van 3')).toBeVisible()
+})
+
+test('herladen: zelfde set, zelfde invoer, kloppende timer', async ({ page }) => {
+  await onboard(page)
+  await startWorkout(page)
+  await chooseWeight(page, '40')
+  await mainButton(page).click()
+  await expect(page.getByText('Set 2 van 3')).toBeVisible()
+  await page.waitForTimeout(450)
+  await page.getByRole('button', { name: 'herhalingen omhoog' }).click()
+  await expect(page.getByRole('button', { name: /herhalingen: 9/ })).toBeVisible()
+  await page.waitForTimeout(150)
+  const seconds = async () => { const [m, s] = (await page.getByRole('timer').getAttribute('aria-label'))!.replace('Rust ', '').split(':').map(Number); return m! * 60 + s! }
+  const before = await seconds()
+  const t0 = Date.now()
+  await page.waitForTimeout(2000)
+  await page.reload()
+  await expect(page.getByText('Set 2 van 3')).toBeVisible()
+  await expect(page.getByRole('button', { name: /herhalingen: 9/ })).toBeVisible()
+  expect(Math.abs(before - (Date.now() - t0) / 1000 - (await seconds()))).toBeLessThanOrEqual(1.5)
+  await page.goto('/#/vandaag')
+  await expect(page.getByRole('button', { name: 'Ga verder' })).toBeVisible()
+})
+
+test('ongedaan maken, corrigeren, overslaan, vervangen en rust aanpassen', async ({ page }) => {
+  await onboard(page)
+  await startWorkout(page)
+  await chooseWeight(page, '40')
+  await mainButton(page).click()
+  await expect(page.getByText('Set 2 van 3')).toBeVisible()
+  await page.getByRole('button', { name: '15 seconden langer rusten' }).click()
+  await expect(page.getByRole('timer')).toHaveAttribute('aria-label', /Rust 2:4\d/)
+  await page.getByRole('button', { name: 'Overslaan' }).click()
+  await expect(page.getByRole('timer')).toBeHidden()
+  await page.getByRole('button', { name: /Set 1 aanpassen/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'herhalingen omlaag' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Opslaan' }).click()
+  await expect(page.getByRole('button', { name: /Set 1 aanpassen: 40 x 7/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Maak laatste set ongedaan' }).click()
+  await expect(page.getByText('Set 1 van 3')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Meer' }).click()
+  await page.getByRole('button', { name: 'Vervang', exact: true }).click()
+  const options = page.getByRole('dialog').getByRole('listitem')
+  await expect(options).toHaveCount(3)
+  const name = (await options.first().locator('.title').innerText()).trim()
+  await options.first().getByRole('button').click()
+  await page.getByRole('button', { name: /^Alleen vandaag/ }).click()
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Meer' })).toHaveCount(1)
+  await page.getByRole('button', { name: 'Meer' }).click()
+  await page.getByRole('button', { name: 'Sla over' }).click()
+  await expect(page.getByText('2 van 7')).toBeVisible()
+})
+
+test('hele training: opwarmset, afronden, resultaat en doorgeschoven rij', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await importBackup(page, await onboardThenSeed(page))
+  await page.goto('/#/vandaag')
+  const title = await page.getByRole('heading', { level: 1 }).innerText()
+  await startWorkout(page)
+  await page.getByRole('button', { name: 'Opwarmset', exact: true }).click()
+  await page.getByRole('button', { name: 'Opwarmset klaar' }).click()
+  await expect(page.getByText('Set 1 van 3')).toBeVisible()
+  const finish = page.getByRole('button', { name: 'Training afronden' })
+  for (let i = 0; i < 80 && !(await finish.isVisible()); i++) { await mainButton(page).or(finish).first().click(); await page.waitForTimeout(400) }
+  await finish.click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Klaar' })).toBeVisible()
+  await expect(page.getByText('Alle sets')).toBeVisible()
+  await page.getByRole('button', { name: 'Naar vandaag' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Klaar')
+  expect(title).not.toBe('')
+  expect(errors).toEqual([])
+})
+async function onboardThenSeed(page: Parameters<typeof onboard>[0]) { await onboard(page); return eightWeeks() }
+
+test('offline: herladen en trainen zonder netwerk', async ({ page, context }) => {
+  await onboard(page)
+  await page.evaluate(async () => { await navigator.serviceWorker.ready })
+  await page.reload()
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null)
+  await context.setOffline(true)
+  await page.reload()
+  await startWorkout(page)
+  await chooseWeight(page, '40')
+  await mainButton(page).click()
+  await expect(page.getByText('Set 2 van 3')).toBeVisible()
+  for (const tab of ['schema', 'voortgang', 'profiel']) { await page.goto(`/#/${tab}`); await expect(page.getByRole('heading', { level: 1 })).toBeVisible() }
+})
+
+test('exporteren, wissen en importeren geeft dezelfde data', async ({ page }) => {
+  await onboard(page)
+  await importBackup(page, await eightWeeks())
+  const save = async () => {
+    const wait = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Exporteer back-up' }).click()
+    return JSON.parse(readFileSync(await (await wait).path(), 'utf8'))
+  }
+  const before = await save()
+  expect(before.data.sets.length).toBeGreaterThan(300)
+  await page.getByRole('button', { name: 'Alles wissen' }).click()
+  await page.getByRole('button', { name: 'Wis alles' }).click()
+  await expect(page.getByRole('button', { name: 'Begrepen, begin' })).toBeVisible()
+  await onboard(page)
+  await importBackup(page, before)
+  expect((await save()).data).toEqual(before.data)
+})
+
+test('schema: dag verschuiven en oefening voor altijd vervangen', async ({ page }) => {
+  await onboard(page)
+  await page.goto('/#/schema')
+  await page.getByRole('button', { name: 'Volgende week' }).click()
+  await page.getByRole('button', { name: /^Maandag .*Full body/ }).click()
+  await page.getByRole('button', { name: 'Verschuif naar' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /^Dinsdag/ }).last().click()
+  await expect(page.getByRole('heading', { level: 1, name: /Full body/ })).toBeVisible()
+  await expect(page.getByText(/^Dinsdag \d/)).toBeVisible()
+  const first = page.getByRole('main').getByRole('listitem').first()
+  const old = await first.locator('.title').innerText()
+  await first.getByRole('button').click()
+  await page.getByRole('button', { name: 'Vervang', exact: true }).click()
+  await page.getByRole('dialog').getByRole('listitem').first().getByRole('button').click()
+  await page.getByRole('button', { name: /^Altijd/ }).click()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await expect(first.locator('.title')).not.toHaveText(old)
+})
+
+test('apparaten wijzigen bouwt een schema zonder die apparaten', async ({ page }) => {
+  await onboard(page)
+  await page.goto('/#/profiel/apparaten')
+  await page.getByRole('radio', { name: /Alleen lichaamsgewicht/ }).click()
+  await page.getByRole('button', { name: 'Opslaan' }).click()
+  await expect(page).toHaveURL(/#\/profiel$/)
+  await page.goto('/#/vandaag')
+  await expect(page.getByRole('main').getByText('Squat zonder gewicht').or(page.getByRole('main').getByText('Lunges achterwaarts')).first()).toBeVisible()
+})

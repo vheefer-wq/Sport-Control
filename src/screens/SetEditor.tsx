@@ -1,0 +1,31 @@
+import { useState } from 'react'
+import { actions, useAppData } from '../data/hooks.ts'
+import { getExercise } from '../data/exercises.ts'
+import { repStep } from '../engine/progression.ts'
+import type { SetLog } from '../engine/types.ts'
+import { loadFor, nextDown, nextUp } from '../engine/weights.ts'
+import { t } from '../i18n/nl.ts'
+import { Button, Sheet } from '../ui/controls.tsx'
+import { NumberDial } from './NumberDial.tsx'
+
+/** Een gedane set corrigeren of verwijderen, tijdens of na de training. */
+export function SetEditor({ set, index, onClose }: { set: SetLog; index: number; onClose: () => void }) {
+  const { profile } = useAppData()
+  const e = getExercise(set.exerciseId)
+  const step = profile.loadSteps[loadFor(e, profile.equipment)]
+  const [weight, setWeight] = useState(set.weight)
+  const [reps, setReps] = useState(set.reps)
+  const inc = repStep(e)
+  return (
+    <Sheet title={set.kind === 'opwarm' ? t.workout.editWarmup : t.workout.editSet(index)} onClose={onClose}>
+      <p className="mb-4 text-muted">{e.name}</p>
+      <NumberDial label={e.weightMode === 'band' ? t.workout.band : e.weightMode === 'lichaam' ? t.workout.extra : t.workout.weight} unit={t.workout.weightUnit(e)} value={weight} decimals={e.weightMode !== 'band'}
+        min={e.weightMode === 'band' ? 1 : 0} max={e.weightMode === 'band' ? 5 : 999} onChange={setWeight} up={nextUp(weight, step)} down={nextDown(weight, step)} />
+      <NumberDial label={e.metric === 'seconden' ? t.workout.seconds : t.workout.reps} unit={t.workout.repsUnit(e)} value={reps} decimals={false} min={0} max={999} onChange={setReps} up={reps + inc} down={reps > 0 ? Math.max(0, reps - inc) : null} />
+      <div className="mt-5 flex flex-col gap-2">
+        <Button className="min-h-14 !bg-ink !text-bg" onClick={() => { void actions.updateSet({ ...set, weight, reps }); onClose() }}>{t.save}</Button>
+        <Button variant="quiet" icon="trash" onClick={() => { void actions.removeSet(set); onClose() }}>{t.workout.deleteSet}</Button>
+      </div>
+    </Sheet>
+  )
+}

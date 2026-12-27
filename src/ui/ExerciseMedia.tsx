@@ -1,0 +1,56 @@
+import { useReducedMotion } from 'motion/react'
+import { useState } from 'react'
+import { mediaFor } from '../data/media.ts'
+import type { Exercise } from '../engine/types.ts'
+import { bestCrop, bestView, BodyMap } from './BodyMap.tsx'
+
+/**
+ * Het enige punt waar beeld van een oefening vandaan komt.
+ * Volgorde: eigen media, privéfoto's, en anders het lichaam met actieve spieren en techniekpunten.
+ */
+export function ExerciseMedia({ exercise, variant, className = '' }: { exercise: Exercise; variant: 'hero' | 'thumb'; className?: string }) {
+  const [failed, setFailed] = useState<string | null>(null)
+  const still = useReducedMotion()
+  const source = failed === exercise.id ? null : mediaFor(exercise)
+  const onError = () => setFailed(exercise.id)
+  const thumb = variant === 'thumb'
+
+  if (source?.type === 'video') {
+    return <video src={source.src} poster={source.poster} onError={onError} className={`object-cover ${className}`} autoPlay={!thumb && !still} loop muted playsInline aria-label={exercise.name} />
+  }
+
+  if (source) {
+    const img = 'absolute inset-0 size-full object-cover'
+    if (thumb) return <div className={`relative overflow-hidden bg-surface ${className}`}><img src={source.end} alt="" loading="lazy" onError={onError} className={img} /></div>
+    // Zonder beweging: begin en eind naast elkaar, zodat de oefening leesbaar blijft.
+    if (still) {
+      return (
+        <div role="img" aria-label={exercise.name} className={`grid grid-cols-2 gap-px overflow-hidden bg-bg ${className}`}>
+          {[source.start, source.end].map((src) => <img key={src} src={src} alt="" onError={onError} className="size-full min-h-0 object-cover" />)}
+        </div>
+      )
+    }
+    return (
+      <div role="img" aria-label={exercise.name} className={`relative overflow-hidden bg-surface ${className}`}>
+        <img key={source.start} src={source.start} alt="" onError={onError} className={img} />
+        <img key={source.end} src={source.end} alt="" onError={onError} className={`frame-end ${img}`} />
+      </div>
+    )
+  }
+
+  if (thumb) {
+    return (
+      <div className={`flex items-center justify-center overflow-hidden bg-surface ${className}`}>
+        <BodyMap primary={[exercise.primary]} secondary={exercise.secondary} view={bestView([exercise.primary])} crop={bestCrop(exercise.primary)} className="size-full" />
+      </div>
+    )
+  }
+  return (
+    <div className={`flex items-center gap-4 overflow-hidden bg-bg px-5 ${className}`}>
+      <BodyMap primary={[exercise.primary]} secondary={exercise.secondary} className="h-full max-h-[320px] min-w-0 shrink-0 basis-[56%]" />
+      <ul className="flex min-w-0 flex-1 flex-col gap-2.5 text-[14px] leading-snug text-ink">
+        {exercise.cues.map((cue) => <li key={cue}>{cue}</li>)}
+      </ul>
+    </div>
+  )
+}

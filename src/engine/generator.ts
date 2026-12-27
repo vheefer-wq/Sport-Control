@@ -1,0 +1,191 @@
+import type { DayKind, Exercise, ExercisePrefs, Experience, Equipment, ISODate, Muscle, Pattern, PlannedExercise, Profile, Program, ProgramDay } from './types.ts'
+
+type DaySpec = { kind: DayKind; variant: string | null; index: number; muscles: Muscle[] }
+
+const UPPER: Muscle[] = ['borst', 'rug', 'schouders', 'biceps', 'triceps']
+const LOWER: Muscle[] = ['quadriceps', 'hamstrings', 'billen', 'kuiten', 'buik']
+const PUSH: Muscle[] = ['borst', 'schouders', 'triceps']
+const PULL: Muscle[] = ['rug', 'biceps']
+
+/** Welke trainingen horen bij dit aantal sportdagen, en welke spiergroepen komen erin voor. */
+export function splitFor(daysPerWeek: number): DaySpec[] {
+  if (daysPerWeek <= 3) {
+    return [
+      { kind: 'fullbody', variant: 'A', index: 0, muscles: ['quadriceps', 'borst', 'rug', 'hamstrings', 'schouders', 'triceps', 'buik'] },
+      { kind: 'fullbody', variant: 'B', index: 1, muscles: ['quadriceps', 'borst', 'rug', 'billen', 'schouders', 'biceps', 'kuiten'] },
+      { kind: 'fullbody', variant: 'C', index: 2, muscles: ['quadriceps', 'borst', 'rug', 'hamstrings', 'biceps', 'kuiten', 'buik'] },
+    ]
+  }
+  if (daysPerWeek === 4) {
+    return [
+      { kind: 'boven', variant: '1', index: 0, muscles: UPPER }, { kind: 'onder', variant: '1', index: 0, muscles: LOWER },
+      { kind: 'boven', variant: '2', index: 1, muscles: UPPER }, { kind: 'onder', variant: '2', index: 1, muscles: LOWER },
+    ]
+  }
+  if (daysPerWeek === 5) {
+    return [
+      { kind: 'boven', variant: null, index: 0, muscles: UPPER }, { kind: 'onder', variant: null, index: 0, muscles: LOWER },
+      { kind: 'push', variant: null, index: 1, muscles: PUSH }, { kind: 'pull', variant: null, index: 1, muscles: PULL },
+      { kind: 'benen', variant: null, index: 1, muscles: LOWER },
+    ]
+  }
+  return [0, 1].flatMap((index): DaySpec[] => [
+    { kind: 'push', variant: String(index + 1), index, muscles: PUSH }, { kind: 'pull', variant: String(index + 1), index, muscles: PULL },
+    { kind: 'benen', variant: String(index + 1), index, muscles: LOWER },
+  ])
+}
+
+/** Volgorde van bewegingen per spiergroep, per variant. De eerste krijgt voorrang. */
+const PATTERNS: Record<Muscle, Pattern[][]> = {
+  borst: [['horizontale-druk', 'schuine-druk', 'fly', 'dip'], ['schuine-druk', 'fly', 'horizontale-druk', 'dip'], ['horizontale-druk', 'fly', 'schuine-druk', 'dip']],
+  rug: [['horizontale-trek', 'verticale-trek', 'lat-strek', 'shrug', 'rugstrekking'], ['verticale-trek', 'horizontale-trek', 'lat-strek', 'shrug', 'rugstrekking'], ['horizontale-trek', 'lat-strek', 'verticale-trek', 'shrug', 'rugstrekking']],
+  schouders: [['verticale-druk', 'zijwaarts', 'achterste-schouder', 'voorste-schouder'], ['zijwaarts', 'achterste-schouder', 'verticale-druk', 'voorste-schouder']],
+  biceps: [['curl', 'hamercurl', 'gestrekte-curl', 'gesteunde-curl'], ['gestrekte-curl', 'hamercurl', 'curl', 'gesteunde-curl'], ['hamercurl', 'curl', 'gesteunde-curl', 'gestrekte-curl']],
+  triceps: [['pushdown', 'overhead-extensie', 'liggende-extensie', 'dip', 'smalle-druk'], ['overhead-extensie', 'liggende-extensie', 'pushdown', 'dip', 'smalle-druk']],
+  quadriceps: [['squat', 'kniestrekking', 'beenpers', 'lunge'], ['beenpers', 'lunge', 'kniestrekking', 'squat'], ['squat', 'lunge', 'kniestrekking', 'beenpers']],
+  hamstrings: [['heupscharnier', 'beencurl', 'zwaai', 'eenbenig-scharnier'], ['beencurl', 'zwaai', 'eenbenig-scharnier', 'heupscharnier'], ['heupscharnier', 'beencurl', 'eenbenig-scharnier', 'zwaai']],
+  billen: [['heupstoot', 'abductie', 'kickback', 'opstap'], ['heupstoot', 'kickback', 'opstap', 'abductie']],
+  kuiten: [['kuit-gestrekt', 'kuit-gebogen', 'kuit-pers'], ['kuit-pers', 'kuit-gestrekt', 'kuit-gebogen'], ['kuit-gestrekt', 'kuit-pers', 'kuit-gebogen']],
+  buik: [['crunch', 'plank', 'beenheffen', 'rotatie'], ['beenheffen', 'rotatie', 'crunch', 'plank'], ['plank', 'beenheffen', 'rotatie', 'crunch']],
+}
+
+/** Zwaarste samengestelde bewegingen eerst, met duwen, trekken en benen om en om. */
+const COMPOUND_ORDER: Pattern[] = [
+  'squat', 'horizontale-druk', 'horizontale-trek', 'heupscharnier', 'beenpers', 'schuine-druk', 'verticale-trek', 'verticale-druk',
+  'heupstoot', 'lunge', 'zwaai', 'eenbenig-scharnier', 'opstap', 'dip', 'smalle-druk',
+]
+
+/** Bewegingen die te veel op elkaar lijken om samen in één training te zetten. */
+const NEAR_EQUAL: [Pattern, Pattern][] = [['horizontale-druk', 'smalle-druk']]
+
+const LEVEL: Record<Experience, number> = { beginner: 1, gemiddeld: 2, gevorderd: 3 }
+const ISOLATION_ORDER: Muscle[] = ['borst', 'rug', 'schouders', 'quadriceps', 'hamstrings', 'billen', 'triceps', 'biceps', 'kuiten', 'buik']
+
+export const canDo = (exercise: Exercise, equipment: readonly Equipment[]): boolean =>
+  exercise.requires.every((group) => group.some((item) => equipment.includes(item)))
+
+export function clashes(a: Pattern, b: Pattern): boolean {
+  return a === b || NEAR_EQUAL.some(([x, y]) => (a === x && b === y) || (a === y && b === x))
+}
+
+/** Zwaar en samengesteld eerst, daarna isolatie, kuiten en buik achteraan. */
+export function sortWorkout<T extends { exerciseId: string }>(items: T[], find: (id: string) => Exercise): T[] {
+  const rank = (item: T): number => {
+    const e = find(item.exerciseId)
+    if (e.primary === 'buik') return 400
+    if (e.primary === 'kuiten') return 300
+    if (e.type === 'samengesteld') return COMPOUND_ORDER.indexOf(e.pattern)
+    return 100 + ISOLATION_ORDER.indexOf(e.primary)
+  }
+  return [...items].sort((a, b) => rank(a) - rank(b))
+}
+
+export interface GeneratorInput {
+  library: Exercise[]
+  profile: Pick<Profile, 'trainingDays' | 'equipment' | 'experience' | 'perMuscle'>
+  prefs?: ExercisePrefs[]
+  block?: number
+  blockStart: ISODate
+  /** Vorig schema: hoofdoefeningen die nog kunnen blijven staan. */
+  previous?: Program | null
+}
+
+export function generateProgram({ library, profile, prefs = [], block = 0, blockStart, previous }: GeneratorInput): Program {
+  const byId = new Map(library.map((e) => [e.id, e]))
+  const pref = new Map(prefs.map((p) => [p.exerciseId, p]))
+  const allowed = library.filter((e) => canDo(e, profile.equipment) && !pref.get(e.id)?.excluded)
+  const allowedIds = new Set(allowed.map((e) => e.id))
+  const used = new Set<string>()
+  const maxLevel = LEVEL[profile.experience]
+
+  /** Volg "altijd vervangen", met bescherming tegen kringverwijzingen. */
+  const resolve = (exercise: Exercise): Exercise => {
+    const seen = new Set<string>()
+    let current = exercise
+    for (;;) {
+      seen.add(current.id)
+      const next = pref.get(current.id)?.replacedBy
+      const target = next && allowedIds.has(next) ? byId.get(next) : undefined
+      if (!target || seen.has(target.id)) return current
+      current = target
+    }
+  }
+
+  const days = splitFor(profile.trainingDays.length).map((spec): ProgramDay => {
+    const id = `${spec.kind}${spec.variant ? `-${spec.variant.toLowerCase()}` : ''}`
+    const before = previous?.days.find((d) => d.id === id)
+    const picked: Exercise[] = []
+    const exercises: PlannedExercise[] = []
+    const shortages: ProgramDay['shortages'] = []
+
+    for (const muscle of spec.muscles) {
+      const wanted = profile.perMuscle[muscle]
+      const orders = PATTERNS[muscle]
+      const order = orders[spec.index % orders.length]!
+      let found = 0
+      // Eerst op niveau; alleen als er te weinig is, ook moeilijkere oefeningen.
+      for (const level of [maxLevel, 3]) {
+        for (const pattern of order) {
+          if (found >= wanted) break
+          if (picked.some((p) => clashes(p.pattern, pattern))) continue
+          const candidates = allowed.filter((e) => e.primary === muscle && e.pattern === pattern && e.level <= level)
+          if (candidates.length === 0) continue
+          const main = found === 0 && candidates.some((e) => e.type === 'samengesteld')
+          const choice = main
+            ? pickMain(candidates, block, before?.exercises.find((p) => p.role === 'hoofd' && p.muscle === muscle)?.exerciseId)
+            : pickAccessory(candidates, used)
+          let final = resolve(choice)
+          if (final !== choice && picked.some((p) => p.id === final.id || clashes(p.pattern, final.pattern))) final = choice
+          picked.push(final)
+          exercises.push({ uid: `${id}:${muscle}:${found}`, exerciseId: final.id, muscle, role: main ? 'hoofd' : 'aanvullend' })
+          found++
+        }
+      }
+      if (found < wanted) shortages.push({ muscle, wanted, found })
+    }
+    for (const p of picked) used.add(p.id)
+    return { id, kind: spec.kind, variant: spec.variant, muscles: spec.muscles, shortages, exercises: sortWorkout(exercises, (x) => byId.get(x)!) }
+  })
+
+  const ids = days.map((d) => d.id)
+  const sameSplit = previous && previous.queue.length === ids.length && previous.queue.every((q) => ids.includes(q))
+  return {
+    id: 'huidig', block, blockStart, days,
+    queue: sameSplit ? [...previous.queue] : ids,
+    dayOverrides: previous?.dayOverrides ?? {},
+    edited: false,
+  }
+}
+
+/** Basisoefeningen eerst. Een nieuw blok kiest de volgende geschikte. */
+function pickMain(candidates: Exercise[], block: number, keep: string | undefined): Exercise {
+  const kept = candidates.find((e) => e.id === keep)
+  if (kept) return kept
+  const sorted = [...candidates].sort((a, b) => a.tier - b.tier)
+  const strong = sorted.filter((e) => e.tier <= Math.max(2, sorted[0]!.tier))
+  return strong[block % strong.length]!
+}
+
+function pickAccessory(candidates: Exercise[], used: Set<string>): Exercise {
+  const score = (e: Exercise) => e.tier + (used.has(e.id) ? 10 : 0)
+  return [...candidates].sort((a, b) => score(a) - score(b))[0]!
+}
+
+/** Drie alternatieven: eerst dezelfde beweging, daarna dezelfde spiergroep. */
+export function alternatives(
+  exerciseId: string, inWorkout: string[], library: Exercise[], equipment: readonly Equipment[], prefs: ExercisePrefs[], experience: Experience, limit = 3,
+): Exercise[] {
+  const current = library.find((e) => e.id === exerciseId)
+  if (!current) return []
+  const excluded = new Set(prefs.filter((p) => p.excluded).map((p) => p.exerciseId))
+  const others = inWorkout.filter((id) => id !== exerciseId).map((id) => library.find((e) => e.id === id)).filter((e) => e !== undefined)
+  const score = (e: Exercise) =>
+    (e.pattern === current.pattern ? 0 : 100) + (e.type === current.type ? 0 : 20) + (e.level > LEVEL[experience] ? 50 : 0) + e.tier
+  return library
+    .filter((e) => e.primary === current.primary && e.id !== exerciseId && !excluded.has(e.id) && canDo(e, equipment))
+    .filter((e) => !others.some((o) => o.id === e.id || clashes(o.pattern, e.pattern)))
+    .sort((a, b) => score(a) - score(b))
+    .slice(0, limit)
+}
+
+export const BLOCK_WEEKS = 6

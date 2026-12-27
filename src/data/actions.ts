@@ -1,0 +1,291 @@
+import { addDays, toISO } from '../engine/dates.ts'
+import { workoutMinutes } from '../engine/duration.ts'
+import { generateProgram, sortWorkout } from '../engine/generator.ts'
+import { advise, configFor } from '../engine/progression.ts'
+import { completeInQueue, moveTrainingDay, promoteInQueue } from '../engine/schedule.ts'
+import { afterSet, moveItem, nextOpen, recheckEntry } from '../engine/session.ts'
+import { newRecord, toExerciseSessions, type RecordKind } from '../engine/stats.ts'
+import type { Advice, ExercisePrefs, ISODate, PlannedExercise, Profile, Program, ProgramDay, Session, SessionEntry, SetLog } from '../engine/types.ts'
+import { loadFor } from '../engine/weights.ts'
+import { t } from '../i18n/nl.ts'
+import { EXERCISES, getExercise } from './exercises.ts'
+import type { Repository } from './repo.ts'
+
+const WEEK_MS = 7 * 86_400_000
+/** Laat afgerond? Dan telt de tijd tot kort na de laatste set. */
+const IDLE_LIMIT = 30 * 60_000
+
+export const newId = (): string => crypto.randomUUID()
+
+export function dayMinutes(day: Pick<ProgramDay, 'exercises'>, profile: Profile, prefs: ExercisePrefs[]): number {
+  return workoutMinutes(day.exercises.map((p) => {
+    const exercise = getExercise(p.onceId ?? p.exerciseId)
+    return { exercise, config: configFor(exercise, profile, prefs.find((x) => x.exerciseId === exercise.id)) }
+  }))
+}
+
+export type ReplaceScope = 'vandaag' | 'altijd'
+
+/** Alle handelingen die opslag en trainingslogica combineren. Elke wijziging is één transactie. */
+export function createActions(repo: Repository, now: () => number = Date.now) {
+  async function required<T>(value: Promise<T | null>, name: string): Promise<T> {
+    const result = await value
+    if (result === null) throw new Error(`${name} ontbreekt`)
+    return result
+  }
+  const profileOf = () => required(repo.getProfile(), 'Profiel')
+  const programOf = () => required(repo.getProgram(), 'Schema')
+
+  async function adviceFor(exerciseId: string, skipSession?: string): Promise<Advice> {
+    const [profile, prefs, sessions, sets] = [await profileOf(), await repo.listPrefs(), await repo.listSessions(), await repo.listSets({ exerciseId })]
+    const exercise = getExercise(exerciseId)
+    const pref = prefs.find((p) => p.exerciseId === exerciseId)
+    const history = toExerciseSessions(sets.filter((s) => s.sessionId !== skipSession), sessions)
+    return advise(exercise, configFor(exercise, profile, pref), profile.loadSteps[loadFor(exercise, profile.equipment)], history, now(), pref)
+  }
+
+  async function makeEntry(exerciseId: string, planned: PlannedExercise | null, skipSession?: string): Promise<SessionEntry> {
+    const exercise = getExercise(exerciseId)
+    const pref = (await repo.listPrefs()).find((p) => p.exerciseId === exerciseId)
+    const advice = await adviceFor(exerciseId, skipSession)
+    return {
+      uid: newId(), plannedUid: planned?.uid ?? null, exerciseId, muscle: exercise.primary, config: configFor(exercise, await profileOf(), pref),
+      advice, status: 'open', light: advice.kind === 'licht', draft: null, recordShown: false,
+    }
+  }
+
+  const editSession = (id: string, change: (session: Session) => Session | Promise<Session>): Promise<Session> =>
+    repo.transaction(async () => {
+      const session = await required(repo.getSession(id), 'Training')
+      const next = await change(session)
+      if (next !== session) await repo.saveSession(next)
+      return next
+    })
+  const editEntry = (session: Session, uid: string, change: (e: SessionEntry) => SessionEntry): Session =>
+    ({ ...session, entries: session.entries.map((e) => (e.uid === uid ? change(e) : e)) })
+  const editProgram = (change: (program: Program) => Program): Promise<void> =>
+    repo.transaction(async () => repo.saveProgram(change(await programOf())))
+  const editDay = (dayId: string, change: (day: ProgramDay) => ProgramDay, edited = true): Promise<void> =>
+    editProgram((p) => ({ ...p, edited: p.edited || edited, days: p.days.map((d) => (d.id === dayId ? change(d) : d)) }))
+
+  return {
+    adviceFor,
+
+    /** Slaat het profiel op en bouwt het schema (opnieuw) op. */
+    saveProfileAndRebuild: (profile: Profile) => repo.transaction(async () => {
+      const previous = await repo.getProgram()
+      await repo.saveProfile(profile)
+      await repo.saveProgram(generateProgram({
+        library: EXERCISES, profile, prefs: await repo.listPrefs(), previous, block: previous?.block ?? 0, blockStart: previous?.blockStart ?? toISO(now()),
+      }))
+    }),
+    saveProfile: (profile: Profile) => repo.saveProfile(profile),
+    /** Wijziging vanuit Profiel. Andere sportdagen maken eerder verschoven dagen ongeldig. */
+    applyProfile: (profile: Profile, rebuild: boolean) => repo.transaction(async () => {
+      const [old, program, prefs] = [await profileOf(), await programOf(), await repo.listPrefs()]
+      const daysChanged = old.trainingDays.join() !== profile.trainingDays.join()
+      const base = daysChanged ? { ...program, dayOverrides: {} } : program
+      await repo.saveProfile(profile)
+      await repo.saveProgram(rebuild ? generateProgram({ library: EXERCISES, profile, prefs, previous: base, block: base.block, blockStart: base.blockStart }) : base)
+    }),
+
+    // Training
+    startWorkout: (dayId: string): Promise<Session> => repo.transaction(async () => {
+      const active = await repo.getActiveSession()
+      if (active) return active
+      const day = (await programOf()).days.find((d) => d.id === dayId)
+      if (!day) throw new Error(`Onbekende training: ${dayId}`)
+      const entries: SessionEntry[] = []
+      for (const planned of day.exercises) entries.push(await makeEntry(planned.onceId ?? planned.exerciseId, planned))
+      const session: Session = {
+        id: newId(), dayId, dayKind: day.kind, dayVariant: day.variant, startedAt: now(), finishedAt: null, entries,
+        currentUid: entries[0]?.uid ?? null, restEndsAt: null, restTotal: 0,
+      }
+      await repo.saveSession(session)
+      return session
+    }),
+
+    /** Slaat een set op. `expectedIndex` vangt dubbel tikken af: dezelfde set komt er nooit twee keer in. */
+    completeSet: (sessionId: string, input: { entryUid: string; weight: number; reps: number; kind: SetLog['kind']; expectedIndex: number }): Promise<{ record: RecordKind | null } | null> =>
+      repo.transaction(async () => {
+        const session = await required(repo.getSession(sessionId), 'Training')
+        const entry = session.entries.find((e) => e.uid === input.entryUid)
+        const sets = await repo.listSets({ sessionId })
+        const done = sets.filter((s) => s.entryUid === input.entryUid && s.kind === input.kind).length
+        if (!entry || done !== input.expectedIndex) return null
+        const time = Math.max(now(), (sets.at(-1)?.doneAt ?? 0) + 1)
+        const set: SetLog = { id: newId(), sessionId, entryUid: entry.uid, exerciseId: entry.exerciseId, kind: input.kind, weight: input.weight, reps: input.reps, doneAt: time }
+        const earlier = (await repo.listSets({ exerciseId: entry.exerciseId })).filter((s) => s.sessionId !== sessionId)
+        const record = entry.recordShown ? null : newRecord(getExercise(entry.exerciseId), earlier, set)
+        await repo.saveSet(set)
+        const next = afterSet(session, set, [...sets, set], time)
+        await repo.saveSession(record ? editEntry(next, entry.uid, (e) => ({ ...e, recordShown: true })) : next)
+        return { record }
+      }),
+
+    setDraft: (sessionId: string, uid: string, draft: SessionEntry['draft']) =>
+      editSession(sessionId, (s) => editEntry(s, uid, (e) => ({ ...e, draft: draft && { ...e.draft, ...draft } }))),
+
+    updateSet: (set: SetLog) => repo.saveSet(set),
+
+    removeSet: (set: SetLog) => repo.transaction(async () => {
+      await repo.deleteSet(set.id)
+      const session = await repo.getSession(set.sessionId)
+      if (!session || session.finishedAt !== null) return
+      const entry = session.entries.find((e) => e.uid === set.entryUid)
+      // Ongedaan maken zet de waarden terug, zodat opnieuw opslaan één tik blijft.
+      const restored = entry && set.kind === 'werk' ? editEntry(session, entry.uid, (e) => ({ ...e, draft: { weight: set.weight, reps: set.reps } })) : session
+      await repo.saveSession({ ...recheckEntry(restored, set.entryUid, await repo.listSets({ sessionId: set.sessionId })), restEndsAt: null })
+    }),
+
+    adjustRest: (sessionId: string, delta: number) =>
+      editSession(sessionId, (s) => (s.restEndsAt === null ? s : { ...s, restEndsAt: Math.max(now(), s.restEndsAt + delta * 1000), restTotal: Math.max(15, s.restTotal + delta) })),
+    skipRest: (sessionId: string) => editSession(sessionId, (s) => ({ ...s, restEndsAt: null })),
+
+    goTo: (sessionId: string, uid: string) => editSession(sessionId, async (s) => {
+      const sets = await repo.listSets({ sessionId })
+      const opened = editEntry(s, uid, (e) => ({ ...e, status: e.status === 'overgeslagen' ? 'open' : e.status }))
+      return recheckEntry({ ...opened, currentUid: uid }, uid, sets)
+    }),
+    skipEntry: (sessionId: string, uid: string) => editSession(sessionId, (s) => {
+      const next = editEntry(s, uid, (e) => ({ ...e, status: 'overgeslagen', draft: null }))
+      return { ...next, currentUid: s.currentUid === uid ? nextOpen(next.entries, uid) : s.currentUid }
+    }),
+    /** Apparaat bezet: deze oefening komt na de eerstvolgende open oefening. */
+    postponeEntry: (sessionId: string, uid: string) => editSession(sessionId, (s) => {
+      const target = nextOpen(s.entries, uid)
+      if (!target || target === uid) return s
+      const entry = s.entries.find((e) => e.uid === uid)!
+      const rest = s.entries.filter((e) => e.uid !== uid)
+      rest.splice(rest.findIndex((e) => e.uid === target) + 1, 0, entry)
+      return { ...s, entries: rest, currentUid: target }
+    }),
+    reorderEntry: (sessionId: string, index: number, delta: -1 | 1) => editSession(sessionId, (s) => ({ ...s, entries: moveItem(s.entries, index, delta) })),
+    changeSetCount: (sessionId: string, uid: string, delta: -1 | 1) => editSession(sessionId, async (s) => {
+      const sets = await repo.listSets({ sessionId })
+      const changed = editEntry(s, uid, (e) => ({ ...e, config: { ...e.config, sets: Math.max(1, Math.min(10, e.config.sets + delta)) } }))
+      return recheckEntry(changed, uid, sets)
+    }),
+
+    /** Vervangt een oefening in de lopende training. Al gedane sets van de oude oefening blijven bewaard. */
+    replaceInSession: (sessionId: string, uid: string, exerciseId: string, scope: ReplaceScope) => repo.transaction(async () => {
+      const session = await required(repo.getSession(sessionId), 'Training')
+      const old = session.entries.find((e) => e.uid === uid)
+      if (!old) return
+      const day = (await programOf()).days.find((d) => d.id === session.dayId)
+      const fresh = await makeEntry(exerciseId, day?.exercises.find((p) => p.uid === old.plannedUid) ?? null, sessionId)
+      const hasSets = (await repo.listSets({ sessionId })).some((s) => s.entryUid === uid)
+      const entries = session.entries.flatMap((e) => (e.uid !== uid ? [e] : hasSets ? [{ ...e, status: 'overgeslagen' as const, draft: null }, fresh] : [fresh]))
+      await repo.saveSession({ ...session, entries, currentUid: session.currentUid === uid ? fresh.uid : session.currentUid })
+      if (scope === 'altijd') await replaceAlways(old.exerciseId, exerciseId)
+    }),
+
+    chooseOnStall: (sessionId: string, uid: string, choice: 'licht' | 'verder') => repo.transaction(async () => {
+      const session = await required(repo.getSession(sessionId), 'Training')
+      const entry = session.entries.find((e) => e.uid === uid)
+      if (!entry) return
+      await repo.updatePrefs(entry.exerciseId, choice === 'licht' ? { stallResetAt: now(), lightUntil: now() + WEEK_MS } : { stallResetAt: now() })
+      const advice = await adviceFor(entry.exerciseId, sessionId)
+      await repo.saveSession(editEntry(session, uid, (e) => ({ ...e, advice, light: choice === 'licht', draft: null })))
+    }),
+
+    finishWorkout: (sessionId: string) => repo.transaction(async () => {
+      const session = await required(repo.getSession(sessionId), 'Training')
+      if (session.finishedAt !== null) return
+      const sets = await repo.listSets({ sessionId })
+      const last = sets.at(-1)?.doneAt ?? session.startedAt
+      const finishedAt = now() - last > IDLE_LIMIT ? last + 60_000 : Math.max(now(), last)
+      await repo.saveSession({ ...session, finishedAt, currentUid: null, restEndsAt: null })
+      const program = await programOf()
+      await repo.saveProgram({
+        ...program, queue: completeInQueue(program.queue, session.dayId),
+        days: program.days.map((d) => (d.id === session.dayId ? { ...d, exercises: d.exercises.map(withoutOnce) } : d)),
+      })
+    }),
+    discardWorkout: (sessionId: string) => repo.transaction(() => repo.deleteSession(sessionId)),
+
+    // Schema
+    replaceInDay: (dayId: string, uid: string, exerciseId: string, scope: ReplaceScope) => repo.transaction(async () => {
+      const day = (await programOf()).days.find((d) => d.id === dayId)
+      const planned = day?.exercises.find((p) => p.uid === uid)
+      if (!planned) return
+      if (scope === 'altijd') {
+        await replaceAlways(planned.exerciseId, exerciseId)
+        await editDay(dayId, (d) => ({ ...d, exercises: d.exercises.map((p) => (p.uid === uid ? withoutOnce(p) : p)) }), false)
+      } else {
+        await editDay(dayId, (d) => ({ ...d, exercises: d.exercises.map((p) => (p.uid === uid ? (p.exerciseId === exerciseId ? withoutOnce(p) : { ...p, onceId: exerciseId }) : p)) }), false)
+      }
+    }),
+    /** Nooit meer tonen, met direct een vervanger in het schema en eventueel in de lopende training. */
+    excludeExercise: async (exerciseId: string, replacement: string) => repo.transaction(async () => {
+      await replaceAlways(exerciseId, replacement)
+      await repo.updatePrefs(exerciseId, { excluded: true })
+    }),
+    /** Zet een verborgen of vervangen oefening terug. Een zelf aangepast schema blijft staan. */
+    restoreExercise: (exerciseId: string) => repo.transaction(async () => {
+      const replacedBy = (await repo.listPrefs()).find((p) => p.exerciseId === exerciseId)?.replacedBy
+      await repo.updatePrefs(exerciseId, { excluded: undefined, replacedBy: undefined })
+      const program = await programOf()
+      if (program.edited) return
+      const previous = { ...program, days: program.days.map((d) => ({ ...d, exercises: d.exercises.map((p) => (p.exerciseId === replacedBy ? { ...p, exerciseId } : p)) })) }
+      await repo.saveProgram(generateProgram({ library: EXERCISES, profile: await profileOf(), prefs: await repo.listPrefs(), previous, block: program.block, blockStart: program.blockStart }))
+    }),
+    reorderInDay: (dayId: string, index: number, delta: -1 | 1) => editDay(dayId, (d) => ({ ...d, exercises: moveItem(d.exercises, index, delta) })),
+    removeFromDay: (dayId: string, uid: string) => editDay(dayId, (d) => (d.exercises.length > 1 ? { ...d, exercises: d.exercises.filter((p) => p.uid !== uid) } : d)),
+    addToDay: (dayId: string, exerciseId: string) => editDay(dayId, (d) => ({
+      ...d, exercises: sortWorkout([...d.exercises, { uid: `${dayId}:extra:${newId()}`, exerciseId, muscle: getExercise(exerciseId).primary, role: 'aanvullend' }], getExercise),
+    })),
+    updatePrefs: (exerciseId: string, patch: Partial<Omit<ExercisePrefs, 'exerciseId'>>) => repo.transaction(() => repo.updatePrefs(exerciseId, patch)),
+    moveDay: async (from: ISODate, to: ISODate) => {
+      const { trainingDays } = await profileOf()
+      const oldest = addDays(toISO(now()), -14)
+      await editProgram((p) => {
+        const overrides = moveTrainingDay(p.dayOverrides, trainingDays, from, to)
+        return { ...p, dayOverrides: Object.fromEntries(Object.entries(overrides).filter(([date]) => date >= oldest)) }
+      })
+    },
+    promoteDay: (dayId: string) => editProgram((p) => ({ ...p, queue: promoteInQueue(p.queue, dayId) })),
+    renewBlock: (renew: boolean) => repo.transaction(async () => {
+      const program = await programOf()
+      const blockStart = toISO(now())
+      if (!renew) return repo.saveProgram({ ...program, blockStart })
+      const next = generateProgram({ library: EXERCISES, profile: await profileOf(), prefs: await repo.listPrefs(), block: program.block + 1, blockStart })
+      await repo.saveProgram({ ...next, queue: program.queue, dayOverrides: program.dayOverrides })
+    }),
+  }
+
+  function withoutOnce(p: PlannedExercise): PlannedExercise {
+    const { onceId, ...rest } = p
+    return rest
+  }
+
+  /** Overal in het schema, tenzij de vervanger al in die training staat. */
+  async function replaceAlways(from: string, to: string): Promise<void> {
+    await repo.updatePrefs(from, { replacedBy: to })
+    // Een oude omweg terug zou een kring maken.
+    if ((await repo.listPrefs()).some((p) => p.exerciseId === to && p.replacedBy === from)) await repo.updatePrefs(to, { replacedBy: undefined })
+    const program = await programOf()
+    await repo.saveProgram({
+      ...program,
+      days: program.days.map((d) => (d.exercises.some((p) => p.exerciseId === to) ? d : { ...d, exercises: d.exercises.map((p) => (p.exerciseId === from ? { ...withoutOnce(p), exerciseId: to } : p)) })),
+    })
+  }
+}
+
+export type Actions = ReturnType<typeof createActions>
+
+/** Puntkomma en decimale komma, zodat een Nederlandse spreadsheet het direct goed leest. */
+export async function exportCsv(repo: Repository): Promise<string> {
+  const [sessions, sets] = [await repo.listSessions(), await repo.listSets()]
+  const counts = new Map<string, number>()
+  const rows = sessions.flatMap((session) => sets.filter((s) => s.sessionId === session.id).map((s) => {
+    const e = getExercise(s.exerciseId)
+    const key = `${s.entryUid}:${s.kind}`
+    const index = (counts.get(key) ?? 0) + 1
+    counts.set(key, index)
+    return [toISO(s.doneAt), t.dayName({ kind: session.dayKind, variant: session.dayVariant }), e.name, t.muscle(e.primary), s.kind === 'werk' ? t.csv.work : t.csv.warmup,
+      index, String(s.weight).replace('.', ','), t.csv.modes[e.weightMode], s.reps, t.workout.repsUnit(e)]
+  }))
+  const cell = (v: string | number) => (/[";\n]/.test(String(v)) ? `"${String(v).replaceAll('"', '""')}"` : String(v))
+  return '\uFEFF' + [t.csv.header, ...rows].map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n'
+}

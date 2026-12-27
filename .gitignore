@@ -1,0 +1,10 @@
+node_modules
+dist
+dist-*
+private-media
+*.tsbuildinfo
+test-results
+playwright-report
+screenshots
+.env*.local
+.DS_Store

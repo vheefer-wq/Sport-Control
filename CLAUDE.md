@@ -1,0 +1,92 @@
+# Sport Control
+
+Persoonlijke krachttraining-PWA. Belofte: app openen, op Start tikken, trainen. Een set volgens plan kost precies één tik.
+Gebruik: telefoon, in de sportschool, één hand, weinig aandacht, soms geen internet.
+
+## Commando's
+
+| Doel | Commando |
+|---|---|
+| Ontwikkelen | `npm run dev` |
+| Alles controleren | `npm run check` (typecheck, lint, unit, openbare build, fotocontrole) |
+| Hoofdflows | `npm run e2e` (bouwt en test tegen de productiebuild) |
+| Openbare build | `npm run build` (nooit externe foto's) |
+| Privébuild | `npm run build:prive` (downloadt foto's, zet `VITE_PRIVATE_MEDIA=true`) |
+| Icoon en opstartschermen | `npm run assets` |
+
+## Plan en stand
+
+1. [x] Project, ontwerpsysteem, lichaam-SVG, datamodel
+2. [x] Oefenbibliotheek en beeld
+3. [x] Trainingslogica met tests
+4. [x] Onboarding, Vandaag, trainingsscherm
+5. [x] Schema, Voortgang, Profiel
+6. [x] Offline, installeren, back-up, afwerking
+
+## Structuur
+
+- `src/engine/` pure functies zonder React, Dexie of klok (tijd komt als argument binnen). Getest in `tests/`.
+- `src/data/` `exercises.ts` (bibliotheek), `equipment.ts`, `db.ts` (Dexie), `repo.ts` (enige toegang tot opslag), `actions.ts` (engine en opslag samen), `hooks.ts`.
+- `src/i18n/nl.ts` alle interfaceteksten. De engine geeft redenen terug als code met parameters; `nl.ts` maakt er tekst van.
+- `src/ui/` bouwstenen, `src/screens/` schermen.
+- `private-media/` externe foto's, staat in `.gitignore`.
+
+## Technische regels
+
+- React, TypeScript strict, Vite, Tailwind CSS, Motion. Dexie met versienummers: een schemawijziging is altijd een nieuwe `version(n)` met `upgrade`, en ook een stap in `migrateBackup`.
+- Schermen lezen en schrijven nooit rechtstreeks via Dexie, altijd via de repository.
+- Geen account, server, sociale functies, voeding, AI-chat, betalingen of servermeldingen.
+- Nederlands, kg, komma als decimaalteken, week begint maandag. Geen teksten los in componenten.
+- Geen placeholders of nepknoppen. Wat zichtbaar is, werkt.
+- Externe foto's alleen via `VITE_PRIVATE_MEDIA=true`. `check:public` bewaakt dat de openbare build ze niet bevat.
+- Testdata (8 weken) bestaat alleen in `e2e/`, nooit in de app.
+
+## Ontwerpregels
+
+- Rust en precisie, sportschoolenergie, lef in typografie. Geen logo's, slogans, lettertypes of nagemaakte schermen van bestaande merken.
+- Kleur: basis `#000000`, vlakken `#111113` en `#1C1C1F`, tekst `#F5F5F2`, gedempt `#98989F`, accent `#FF4B1F` met zwarte tekst. Accent alleen voor hoofdactie, actieve spieren en records. Alleen donker.
+- Archivo Variable, zelf gehost. Titels en cijfers breed en zwaar, tekst normaal, `tabular-nums`. Gewicht en herhalingen minimaal 64 px.
+- Beeld tot aan de rand, veel lege ruimte, één hoofdactie per scherm. Geen kaartjes in kaartjes, randen om alles, paarse gradients, glas of emoji.
+- Beweging 150 tot 300 ms. `prefers-reduced-motion` respecteren. Een record krijgt één groot moment.
+- Tikvlak minimaal 48 px, hoofdacties onderin, niets alleen via een veeg, veilige zones van de iPhone.
+- WCAG AA, labels voor schermlezers, nooit betekenis door kleur alleen.
+- Toon kort en direct: "Set klaar", "Nieuw record", "Rust 1:30". Geen motivatiekreten, geen schuldgevoel.
+
+## Trainingsregels
+
+- Spiergroepen: borst, rug, schouders, biceps, triceps, quadriceps, hamstrings, billen, kuiten, buik.
+- Indeling: 1-3 dagen full body A/B/C; 4 Boven/Onder x2; 5 Boven/Onder/Push/Pull/Benen; 6 Push/Pull/Benen x2.
+- Doorlopende rij: gemiste training schuift door, niets valt weg, geen verwijt.
+- 10-20 sets per spiergroep per week is het doel; alleen waarschuwen ver buiten bereik.
+- Alleen oefeningen die kunnen met de apparaten (alle benodigde tegelijk). Samengesteld eerst, dan isolatie, kuiten en buik achteraan. Nooit twee bijna gelijke in één training.
+- Hoofdoefeningen blijven 6 weken; aanvullende verschillen per training.
+- Vervang geeft 3 alternatieven: alleen vandaag, altijd, nooit meer tonen.
+- Standaard 3 sets. Samengesteld 6-10 met 150 s rust, isolatie 10-15 met 75 s rust.
+- Eerste keer: nooit een startgewicht verzinnen, vragen (ongeveer 2 herhalingen over).
+- Omhoog: alle werksets op de bovengrens, kleinste stap erbij, terug naar de ondergrens.
+- Gelijk: zelfde gewicht, 1 herhaling meer in totaal.
+- Omlaag: twee keer op rij de ondergrens in de meeste sets gemist, ongeveer 10% lager.
+- Stilstand: 4 trainingen op rij geen verbetering, lichtere week of andere oefening voorstellen; gebruiker beslist.
+- 14 dagen of langer niet gedaan: ongeveer 10% lager.
+- Stappen: halterstang 2,5; dumbbells 2 per hand; machine en kabel 5. Instelbaar. Altijd afronden op bestaand gewicht. Stang telt mee.
+- Lichaamsgewicht: progressie in herhalingen, optioneel extra gewicht. Tijdoefeningen in seconden.
+- Geschat 1RM `gewicht x (1 + herh / 30)`, alleen 1-12 herhalingen, altijd "geschat" noemen.
+- Opwarmsets tellen nergens in mee.
+- Elk advies heeft een korte reden.
+
+## Eigen keuzes
+
+- **Full body raakt niet elke spier elke keer.** Tien spiergroepen in één training past niet in een uur. A, B en C dekken samen alles; borst, rug en quadriceps komen steeds terug.
+- **Standaardduur** is de kortste keuze vanaf 60 minuten waar het schema in past, zodat de standaardkeuzes altijd passen.
+- **Rij als lijst**: `program.queue` is een draaiende lijst. Een afgeronde training gaat naar achteren; al het andere houdt zijn plek.
+- **Voorrang adviezen**: eerste keer, lange pauze, omhoog, omlaag, stilstand, gelijk.
+- **Stilstand** telt vanaf de laatste gewichtsverlaging. Een keuze bij stilstand zet de teller terug. Een lichtere week telt niet mee als trainingshistorie voor het advies erna.
+- **Werkgewicht** is het gewicht waarmee de meeste werksets zijn gedaan; bij gelijkspel het zwaarste.
+- **Lichaamsgewicht op de bovengrens**: doel gaat 1 herhaling per set verder; extra gewicht blijft de keuze van de gebruiker. Met extra gewicht gelden de gewone regels.
+- **Weerstandsbanden** hebben geen kg maar een sterkte van 1 tot 5. Ze tellen niet mee in volume en 1RM.
+- **Volume** telt per hand dubbel, en per kant dubbel. Eigen lichaamsgewicht telt niet mee, extra gewicht wel.
+- **Sets per spier**: primair telt 1, secundair een half.
+- **Na 6 weken** stelt Schema nieuwe hoofdoefeningen voor; de gebruiker beslist.
+- **Records**: de eerste training van een oefening is het ijkpunt en geeft geen record. Per oefening hooguit één groot moment per training.
+- **Wijzigen van dagen, apparaten of aantallen** bouwt het schema opnieuw op, met behoud van hoofdoefeningen die nog kunnen. Bij eigen aanpassingen vraagt de app eerst bevestiging.
+- **TypeScript 5.9** in plaats van 7, omdat typescript-eslint 7 nog niet ondersteunt. Playwright staat vast op 1.63 vanwege de browser in de ontwikkelomgeving.

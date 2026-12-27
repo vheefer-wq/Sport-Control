@@ -1,0 +1,72 @@
+import { useState } from 'react'
+import { getExercise } from '../data/exercises.ts'
+import { actions, useAppData } from '../data/hooks.ts'
+import { configFor, repStep } from '../engine/progression.ts'
+import type { ExerciseConfig } from '../engine/types.ts'
+import { t } from '../i18n/nl.ts'
+import { BodyMap } from '../ui/BodyMap.tsx'
+import { Button, Sheet, Stepper } from '../ui/controls.tsx'
+import { ExerciseMedia } from '../ui/ExerciseMedia.tsx'
+import { mediaFor } from '../data/media.ts'
+import { go } from '../ui/router.ts'
+import { ReplacePanel, TechniqueList } from './exerciseParts.tsx'
+
+interface Props { exerciseId: string; inWorkout: string[]; dayId?: string; plannedUid?: string; onClose: () => void }
+
+/** Alles over één oefening: beeld, techniek, instellingen en vervangen. */
+export function ExerciseSheet({ exerciseId, inWorkout, dayId, plannedUid, onClose }: Props) {
+  const { profile, prefs } = useAppData()
+  const [replacing, setReplacing] = useState(false)
+  const e = getExercise(exerciseId)
+  const pref = prefs.find((p) => p.exerciseId === exerciseId)
+  const config = configFor(e, profile, pref)
+  const step = repStep(e)
+  const set = (patch: Partial<ExerciseConfig>) => void actions.updatePrefs(exerciseId, patch)
+  const custom = pref && (pref.sets ?? pref.repMin ?? pref.repMax ?? pref.restSec) !== undefined
+
+  if (replacing && dayId && plannedUid) {
+    return (
+      <Sheet title={t.replace.title(e.name)} onClose={onClose}>
+        <ReplacePanel exerciseId={exerciseId} inWorkout={inWorkout} onReplace={(id, scope) => {
+          void (async () => {
+            await actions.replaceInDay(dayId, plannedUid, id, scope === 'vandaag' ? 'vandaag' : 'altijd')
+            if (scope === 'nooit') await actions.excludeExercise(exerciseId, id)
+            onClose()
+          })()
+        }} />
+      </Sheet>
+    )
+  }
+  const time = e.metric === 'seconden'
+  return (
+    <Sheet title={e.name} onClose={onClose}>
+      <ExerciseMedia exercise={e} variant="hero" className="-mx-5 mb-5 h-[260px]" />
+      {mediaFor(e) && (
+        <div className="mb-5 flex items-center gap-5">
+          <BodyMap primary={[e.primary]} secondary={e.secondary} className="h-[132px]" />
+          <dl className="text-[15px]">
+            <dt className="label">{t.exercise.primary}</dt><dd className="font-[650]">{t.muscle(e.primary)}</dd>
+            {e.secondary.length > 0 && <><dt className="label mt-2">{t.exercise.secondary}</dt><dd>{t.muscleList(e.secondary)}</dd></>}
+          </dl>
+        </div>
+      )}
+      <TechniqueList exercise={e} cues={mediaFor(e) !== null} />
+      <h3 className="title mt-7 mb-1 text-[18px]">{t.exercise.settings}</h3>
+      <ul>
+        {([
+          [t.exercise.sets, config.sets, 1, 8, 1, 'sets', String],
+          [time ? t.exercise.secMin : t.exercise.repMin, config.repMin, step, config.repMax - step, step, 'repMin', String],
+          [time ? t.exercise.secMax : t.exercise.repMax, config.repMax, config.repMin + step, time ? 300 : 50, step, 'repMax', String],
+          [t.exercise.rest, config.restSec, 15, 300, 15, 'restSec', t.clock],
+        ] as const).map(([label, value, min, max, inc, key, format]) => (
+          <li key={key} className="flex min-h-14 items-center justify-between"><span>{label}</span><Stepper label={label} value={value} min={min} max={max} step={inc} format={format} onChange={(v) => set({ [key]: v })} /></li>
+        ))}
+      </ul>
+      <div className="mt-4 flex flex-col gap-2">
+        {dayId && plannedUid && <Button icon="swap" onClick={() => setReplacing(true)}>{t.workout.replace}</Button>}
+        <Button variant="quiet" onClick={() => { onClose(); go(`voortgang/${e.id}`) }}>{t.exercise.history}</Button>
+        {custom && <Button variant="quiet" onClick={() => void actions.updatePrefs(exerciseId, { sets: undefined, repMin: undefined, repMax: undefined, restSec: undefined })}>{t.exercise.reset}</Button>}
+      </div>
+    </Sheet>
+  )
+}
