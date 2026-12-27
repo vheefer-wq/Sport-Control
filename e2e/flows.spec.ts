@@ -398,3 +398,17 @@ test('dagplanning en gewichten per oefening', async ({ page }) => {
   await expect(page.getByText('Groei', { exact: true })).toBeVisible()
   await expect(page.getByRole('img', { name: /^Werkgewicht/ })).toBeVisible()
 })
+
+test('oefening in 3D: figuur beweegt en draait', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => { if (/WebGL|INVALID/.test(m.text()) && m.type() === 'error') errors.push(m.text()) })
+  await onboard(page)
+  await page.getByRole('region', { name: 'Borst', exact: true }).getByRole('listitem').first().getByRole('button').first().click()
+  const figure = page.getByRole('dialog').getByRole('img', { name: /in 3D/ })
+  await expect(page.getByRole('button', { name: 'Draai de figuur' })).toBeVisible()
+  const first = await figure.screenshot()
+  await expect.poll(async () => (await figure.screenshot()).equals(first)).toBe(false)
+  await page.getByRole('button', { name: 'Draai de figuur' }).click()
+  expect(errors).toEqual([])
+})

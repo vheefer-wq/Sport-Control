@@ -8,3 +8,7 @@ playwright-report
 screenshots
 .env*.local
 .DS_Store
+tools/beelden/r
+tools/beelden/sd
+tools/beelden/ex.json
+__pycache__

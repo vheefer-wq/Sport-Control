@@ -13,6 +13,7 @@ Gebruik: telefoon, in de sportschool, één hand, weinig aandacht, soms geen int
 | Openbare build | `npm run build` (nooit externe foto's) |
 | Privébuild | `npm run build:prive` (downloadt foto's, zet `VITE_PRIVATE_MEDIA=true`, bouwt naar `dist-prive/`) |
 | Icoon en opstartschermen | `npm run assets` |
+| 3D-figuur en beelden | `sh tools/beelden/maak.sh [id]` |
 
 ## Plan en stand
 
@@ -29,6 +30,7 @@ Gebruik: telefoon, in de sportschool, één hand, weinig aandacht, soms geen int
 - `src/data/` `exercises.ts` (bibliotheek), `equipment.ts`, `db.ts` (Dexie), `repo.ts` (enige toegang tot opslag), `actions.ts` (engine en opslag samen), `hooks.ts`.
 - `src/i18n/nl.ts` alle interfaceteksten. De engine geeft redenen terug als code met parameters; `nl.ts` maakt er tekst van.
 - `src/ui/` bouwstenen, `src/screens/` schermen.
+- `public/oefeningen/` eigen beelden (`-0`, `-1`, `-t`) en 3D-bewegingen (`.bin`), gemaakt met `tools/beelden/`.
 - `private-media/` externe foto's, staat in `.gitignore`.
 
 ## Technische regels
@@ -98,6 +100,7 @@ Gebruik: telefoon, in de sportschool, één hand, weinig aandacht, soms geen int
 - **Vervangen met één tik** (wens van de gebruiker, `useSwap.tsx`): de knop naast elke oefening op Vandaag en in een dag van Schema zet er direct de volgende passende oefening neer (`nextExercise`, vaste kring per spier), met "Terug" in de melding. Geldt voortaan voor die trainingsdag, niet voor andere dagen. Vervang met drie keuzes (vandaag, altijd, nooit) blijft in het oefenblad en tijdens de training.
 - **Logo** (wens van de gebruiker): een schuine halter met oranje schijven, `src/ui/logo.svg`. App-icoon, opstartschermen en beginscherm komen uit dat ene bestand; na een wijziging `npm run assets`.
 - **Week van maandag tot en met zondag** (wens van de gebruiker): Schema toont een kalenderweek. Is er deze week niets meer te doen, dan opent de volgende week. Een gemiste training blijft als "Nog open" op zijn eigen dag staan.
+- **Oefeningen in 3D** (wens van de gebruiker, `Figure.tsx`, `figure3d.ts`): elke oefening heeft een eigen 3D-figuur die de beweging voordoet, met apparaat en actieve spieren in oranje. Opzij vegen draait, de knop ook. Eigen WebGL2 zonder bibliotheek. Een nieuwe oefening krijgt een houding in `tools/beelden/poses.py`; `tests/media.test.ts` bewaakt dat er niets ontbreekt. Lijsten tonen het stilstaande beeld. Bij minder beweging of zonder WebGL staan begin en eind er als beeld.
 - **Slepen** (wens van de gebruiker, `useDayDrag.ts`): elke training heeft een greep. Neerzetten wisselt de twee dagen, eenmalig (`swapDates`); de melding biedt "Elke week" en "Terug". Een gemiste training schuift door in plaats van te wisselen. Tikken op de greep opent `MoveSheet`, dus slepen is nooit de enige weg.
 - **Dagplanning** (wens van de gebruiker, `DayPlan`): Schema heeft Week en Dag. Dag toont een strook met zeven dagen en alle oefeningen van die dag met sets, herhalingen en gewicht.
 - **Gewichten** (wens van de gebruiker, `Weights.tsx`): eigen tabblad met groei per oefening, eerste tegen laatste training in de periode (`growthOf`). Zonder gewicht tellen herhalingen of seconden; een lichtere week telt niet mee.

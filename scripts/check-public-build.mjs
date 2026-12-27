@@ -5,7 +5,8 @@ import { join, relative } from 'node:path'
 const DIST = join(import.meta.dirname, '..', process.argv[2] ?? 'dist')
 if (!existsSync(DIST)) { console.error('Geen build gevonden. Draai eerst: npm run build'); process.exit(1) }
 const files = readdirSync(DIST, { recursive: true }).map(String).filter((f) => statSync(join(DIST, f)).isFile())
-const allowed = /^(icons|splash)[\\/].+\.png$/
+/** Eigen beelden staan in public/oefeningen en mogen openbaar. */
+const allowed = /^((icons|splash)[\\/].+\.png|oefeningen[\\/][a-z0-9-]+-[01t]\.webp)$/
 const problems = files.filter((f) => /\.(jpe?g|webp|png|avif|gif)$/i.test(f) && !allowed.test(f))
 for (const f of files.filter((x) => /\.(js|html|css|webmanifest)$/.test(x))) {
   const text = readFileSync(join(DIST, f), 'utf8')

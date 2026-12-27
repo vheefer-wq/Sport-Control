@@ -40,7 +40,7 @@ export function ExerciseSheet({ exerciseId, inWorkout, dayId, plannedUid, onClos
   const time = e.metric === 'seconden'
   return (
     <Sheet title={e.name} onClose={onClose}>
-      <ExerciseMedia exercise={e} variant="hero" className="-mx-5 mb-5 h-[260px]" />
+      <ExerciseMedia exercise={e} variant="hero" className="-mx-5 mb-5 aspect-[4/3]" />
       {mediaFor(e) && (
         <div className="mb-5 flex items-center gap-5">
           <BodyMap primary={[e.primary]} secondary={e.secondary} className="h-[132px]" />

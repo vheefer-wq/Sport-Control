@@ -52,7 +52,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,woff2,webp}', 'icons/*.png'],
+        globPatterns: ['**/*.{js,css,html,svg,woff2,webp,bin}', 'icons/*.png'],
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,
         maximumFileSizeToCacheInBytes: 4_000_000,
