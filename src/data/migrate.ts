@@ -1,4 +1,5 @@
 import { MAX_COUNT } from '../engine/duration.ts'
+import { groupByMuscle } from '../engine/session.ts'
 import { groupOf, LEG_PARTS, type BodyPart, type Muscle, type MuscleGoal, type Profile, type Program, type Session, type Weekday } from '../engine/types.ts'
 
 /** Stappen tussen versies van de opslag, gedeeld door de database en back-ups. */
@@ -51,3 +52,6 @@ export const mergeProgram = (p: Program): Program => ({
 export const mergeSession = (s: Session): Session => ({
   ...s, ...(s.dayMuscles ? { dayMuscles: merge(s.dayMuscles) } : {}), entries: s.entries.map((e) => ({ ...e, muscle: groupOf(e.muscle) })),
 })
+
+/** Van versie 4 naar 5: oefeningen staan per spiergroep bij elkaar. */
+export const groupProgram = (p: Program): Program => ({ ...p, days: p.days.map((d) => ({ ...d, exercises: groupByMuscle(d.exercises) })) })

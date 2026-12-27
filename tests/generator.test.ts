@@ -1,3 +1,4 @@
+import { muscleRuns } from '../src/engine/session.ts'
 import { describe, expect, it } from 'vitest'
 import { PRESETS } from '../src/data/equipment.ts'
 import { EXERCISES, getExercise } from '../src/data/exercises.ts'
@@ -72,11 +73,15 @@ describe('schema', () => {
     }
   })
 
-  it('zet samengesteld eerst en kuiten en buik achteraan', () => {
+  it('zet oefeningen per spiergroep bij elkaar, met buik achteraan en samengesteld eerst', () => {
     for (const day of make(profile({ trainingDays: days(4), perMuscle: allMuscles(2) })).days) {
-      const list = day.exercises.map((e) => getExercise(e.exerciseId))
-      const rank = list.map((e) => (e.primary === 'buik' ? 3 : e.primary === 'kuiten' ? 2 : e.type === 'isolatie' ? 1 : 0))
-      expect(rank).toEqual([...rank].sort())
+      const runs = muscleRuns(day.exercises)
+      expect(runs.map((r) => r.muscle).sort()).toEqual([...day.muscles].sort())
+      if (day.muscles.includes('buik')) expect(runs.at(-1)!.muscle).toBe('buik')
+      for (const run of runs) {
+        const rank = run.items.map((x) => getExercise(x.exerciseId)).map((e) => (e.primary === 'kuiten' ? 2 : e.type === 'isolatie' ? 1 : 0))
+        expect(rank).toEqual([...rank].sort())
+      }
     }
   })
 

@@ -15,7 +15,7 @@ import { ExerciseMedia } from '../ui/ExerciseMedia.tsx'
 import { mediaFor } from '../data/media.ts'
 import { Icon } from '../ui/icons.tsx'
 import { go } from '../ui/router.ts'
-import { ReplacePanel, TechniqueList } from './exerciseParts.tsx'
+import { MuscleGroups, ReplacePanel, TechniqueList } from './exerciseParts.tsx'
 import { NumberDial } from './NumberDial.tsx'
 import { SetEditor } from './SetEditor.tsx'
 
@@ -74,7 +74,7 @@ function TopBar({ session, onOverview }: { session: Session; onOverview: () => v
       <div className="flex items-center justify-between px-2">
         <IconButton icon="down" label={t.workout.pause} onClick={() => go('vandaag')} />
         <button type="button" onClick={onOverview} className="press flex min-h-12 items-center gap-2 px-3 font-[650]">
-          {position >= 0 && t.workout.overviewOf(position + 1, session.entries.length)}
+          {position >= 0 && <><span>{t.muscle(session.entries[position]!.muscle)}</span><span className="text-muted">{t.workout.overviewOf(position + 1, session.entries.length)}</span></>}
           <Icon name="list" /><span className="sr-only">{t.workout.overview}</span>
         </button>
       </div>
@@ -321,13 +321,10 @@ function AllDone({ session, sets, onFinish }: { session: Session; sets: SetLog[]
 /** Alle sets per oefening, elke set aan te passen. */
 export function SetsByEntry({ session, sets }: { session: Session; sets: SetLog[] }) {
   return (
-    <ul className="flex flex-col gap-5">
-      {session.entries.map((e) => {
-        const exercise = getExercise(e.exerciseId)
-        const mine = sets.filter((s) => s.entryUid === e.uid)
-        return mine.length > 0 && <li key={e.uid}><h3 className="title mb-2 text-[18px]">{exercise.name}</h3><SetChips exercise={exercise} sets={mine} /></li>
-      })}
-    </ul>
+    <MuscleGroups className="" listClass="flex flex-col gap-5" items={session.entries.filter((e) => sets.some((s) => s.entryUid === e.uid))} render={(e) => {
+      const exercise = getExercise(e.exerciseId)
+      return <li key={e.uid}><h4 className="mb-2 font-[680]">{exercise.name}</h4><SetChips exercise={exercise} sets={sets.filter((s) => s.entryUid === e.uid)} /></li>
+    }} />
   )
 }
 
@@ -352,8 +349,8 @@ function Overview({ session, sets, onClose, onFinish, onDiscard }: { session: Se
   const [expanded, setExpanded] = useState<string | null>(null)
   return (
     <Sheet title={t.workout.overview} onClose={onClose}>
-      <ul className="-mx-2">
-        {session.entries.map((e, i) => {
+      <MuscleGroups className="px-1" listClass="-mx-2" items={session.entries} setsOf={(e) => e.config.sets} render={(e) => {
+          const i = session.entries.indexOf(e)
           const exercise = getExercise(e.exerciseId)
           const done = sets.filter((s) => s.entryUid === e.uid && s.kind === 'werk').length
           const now = e.uid === session.currentUid
@@ -370,8 +367,7 @@ function Overview({ session, sets, onClose, onFinish, onDiscard }: { session: Se
               {expanded === e.uid && <div className="w-full px-3 pb-3"><SetChips exercise={exercise} sets={sets.filter((s) => s.entryUid === e.uid)} /></div>}
             </li>
           )
-        })}
-      </ul>
+        }} />
       <div className="mt-5 flex flex-col gap-2">
         <Button onClick={onFinish}>{t.workout.finishEarly}</Button>
         <Button variant="quiet" className="!text-muted" onClick={onDiscard}>{t.workout.discard}</Button>

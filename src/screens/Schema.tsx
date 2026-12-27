@@ -8,14 +8,14 @@ import { configFor } from '../engine/progression.ts'
 import { blockFinished, buildSchedule, hasFixedDays, openTrainings } from '../engine/schedule.ts'
 import { dayOfSession } from '../engine/session.ts'
 import { plannedWeeklySets, volumeStatus } from '../engine/stats.ts'
-import { groupOf, MUSCLES, type ISODate } from '../engine/types.ts'
+import { groupOf, MUSCLES, type PlannedExercise, type ISODate } from '../engine/types.ts'
 import { num, t } from '../i18n/nl.ts'
 import { bestView, BodyMap } from '../ui/BodyMap.tsx'
 import { Button, IconButton, Sheet, SubHeader } from '../ui/controls.tsx'
 import { unlockAudio, useToday } from '../ui/device.ts'
 import { Icon } from '../ui/icons.tsx'
 import { back, go } from '../ui/router.ts'
-import { ExerciseRow } from './exerciseParts.tsx'
+import { ExerciseRow, MuscleGroups } from './exerciseParts.tsx'
 import { ExerciseSheet } from './ExerciseSheet.tsx'
 import { MoveSheet } from './MoveSheet.tsx'
 
@@ -143,6 +143,7 @@ export function DayScreen({ date }: { date: ISODate }) {
   }
 
   const minutes = dayMinutes(day, profile, prefs)
+  const configOf = (p: PlannedExercise) => { const e = getExercise(p.onceId ?? p.exerciseId); return configFor(e, profile, prefs.find((x) => x.exerciseId === e.id)) }
   const inDay = day.exercises.map((p) => p.onceId ?? p.exerciseId)
   const start = async () => { unlockAudio(); if (!active) await actions.startWorkout(day.id); go('training') }
   const opened = day.exercises.find((p) => p.uid === open)
@@ -157,10 +158,10 @@ export function DayScreen({ date }: { date: ISODate }) {
       {minutes > profile.maxMinutes && <p className="px-5 pb-4 text-[15px]">{t.schema.tooLong(minutes, profile.maxMinutes)}</p>}
       {day.shortages.length > 0 && <ul className="px-5 pb-4 text-[15px] text-muted">{day.shortages.map((s) => <li key={s.muscle}>{t.onboarding.shortage(s.muscle, s.found)}</li>)}</ul>}
 
-      <ul className="flex flex-col gap-1">
-        {day.exercises.map((p, i) => {
+      <MuscleGroups items={day.exercises} setsOf={(p) => configOf(p).sets} render={(p) => {
           const e = getExercise(p.onceId ?? p.exerciseId)
-          const c = configFor(e, profile, prefs.find((x) => x.exerciseId === e.id))
+          const c = configOf(p)
+          const i = day.exercises.indexOf(p)
           return (
             <ExerciseRow key={p.uid} compact={editing} exercise={e} onClick={() => setOpen(p.uid)} meta={<>{t.exercise.plan(e, c.sets, c.repMin, c.repMax)}{p.onceId && <span className="block">{t.today.once}</span>}{p.role === 'hoofd' && !p.onceId && <span className="block">{t.exercise.main}</span>}</>}
               trailing={editing && <span className="flex">
@@ -169,8 +170,7 @@ export function DayScreen({ date }: { date: ISODate }) {
                 <IconButton size={20} className="!w-11" icon="trash" label={`${t.remove}: ${e.name}`} disabled={day.exercises.length === 1} onClick={() => void actions.removeFromDay(day.id, p.uid)} />
               </span>} />
           )
-        })}
-      </ul>
+        }} />
       <div className="mt-5 flex flex-col gap-2 px-5">
         <Button icon="plus" onClick={() => setSheet('toevoegen')}>{t.schema.add}</Button>
         <Button icon="swap" onClick={() => setSheet('verschuif')}>{t.move.button}</Button>

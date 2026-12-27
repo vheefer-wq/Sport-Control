@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { getExercise } from '../src/data/exercises.ts'
-import { afterSet, currentTarget, moveItem, nextOpen, recheckEntry, restRemaining } from '../src/engine/session.ts'
+import { afterSet, currentTarget, groupByMuscle, moveInGroups, moveItem, nextOpen, recheckEntry, restRemaining } from '../src/engine/session.ts'
 import { mainInsight, newRecord, plannedWeeklySets, sessionVolume, setsPerMuscle, toExerciseSessions, trainingsPerWeek } from '../src/engine/stats.ts'
 import type { Session, SessionEntry, SetLog } from '../src/engine/types.ts'
 import { NOW, session as past } from './helpers.ts'
@@ -47,6 +47,16 @@ describe('training', () => {
     expect(nextOpen(e, '2')).toBe('1')
     expect(moveItem([1, 2, 3], 0, 1)).toEqual([2, 1, 3])
     expect(moveItem([1, 2, 3], 0, -1)).toEqual([1, 2, 3])
+  })
+  it('volgorde binnen een spiergroep, of de hele groep', () => {
+    const x = (id: string, muscle: 'borst' | 'triceps') => ({ id, muscle })
+    const list = groupByMuscle([x('b1', 'borst'), x('t1', 'triceps'), x('b2', 'borst'), x('t2', 'triceps')])
+    const ids = (l: typeof list) => l.map((i) => i.id).join(' ')
+    expect(ids(list)).toBe('b1 b2 t1 t2')
+    expect(ids(moveInGroups(list, 1, -1))).toBe('b2 b1 t1 t2')
+    expect(ids(moveInGroups(list, 2, -1))).toBe('t1 t2 b1 b2')
+    expect(ids(moveInGroups(list, 1, 1))).toBe('t1 t2 b1 b2')
+    expect(moveInGroups(list, 0, -1)).toBe(list)
   })
   it('rust komt uit het eindtijdstip', () => {
     expect(restRemaining(NOW + 90_000, NOW + 30_500)).toBe(60)

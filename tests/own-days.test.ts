@@ -22,6 +22,9 @@ const own = (over: Partial<Profile> = {}) => profile({ trainingDays: [0, 2, 4], 
 const make = (p: Profile, previous?: ReturnType<typeof generateProgram>, today = MON) => generateProgram({ library: EXERCISES, profile: p, blockStart: MON, today, previous })
 const done = (date: string, dayId: string) => ({ id: `s-${date}`, dayId, startedAt: fromISO(date).getTime(), finishedAt: fromISO(date).getTime() + 1 })
 
+/** Eerst alle even, dan alle oneven plekken. */
+const mix = <T,>(list: T[]): T[] => [...list.filter((_, i) => i % 2 === 0), ...list.filter((_, i) => i % 2 === 1)]
+
 describe('zelf gekozen spiergroepen', () => {
   it('elke dag krijgt precies de gekozen spiergroepen en aantallen', () => {
     const p = own()
@@ -229,17 +232,23 @@ describe('opslag', () => {
     const v1 = { ...base, perMuscle: { ...old, quadriceps: 1, hamstrings: 1 } }
     const program = { ...backup.data.program[0]!, days: backup.data.program[0]!.days.map((d) => ({ ...d, muscles: ['quadriceps', 'borst', 'kuiten'], exercises: d.exercises.map((e) => ({ ...e, muscle: e.muscle === 'benen' ? 'billen' : e.muscle })) })) }
     const sessions = backup.data.sessions.map((s) => ({ ...s, entries: s.entries.map((e) => ({ ...e, muscle: e.muscle === 'benen' ? 'billen' : e.muscle })) }))
+    // Oude schema's hadden de spiergroepen door elkaar.
+    program.days[0]!.exercises = mix(program.days[0]!.exercises)
     const legacy = new Dexie('oud')
     legacy.version(1).stores({ profile: 'id', program: 'id', prefs: 'exerciseId', sessions: 'id, startedAt', sets: 'id, sessionId, exerciseId, doneAt' })
     await legacy.table('profile').put(v1); await legacy.table('program').put(program); await legacy.table('sessions').bulkPut(sessions)
     legacy.close()
     const fromDb = (await createRepository(new SportControlDB('oud')).exportAll()).data
     const parsed = parseBackup(JSON.stringify({ ...backup, schemaVersion: 1, data: { ...backup.data, profile: [v1], program: [program], sessions } }))
-    expect(parsed.schemaVersion).toBe(4)
+    expect(parsed.schemaVersion).toBe(5)
     for (const data of [fromDb, parsed.data]) {
       expect(data.profile[0]).toEqual({ ...profile(), perMuscle: { borst: 2, rug: 2, schouders: 2, biceps: 2, triceps: 2, buik: 2, benen: 2 } })
       expect(data.program[0]!.days[0]!.muscles).toEqual(['benen', 'borst'])
-      expect(data.program[0]!.days.flatMap((d) => d.exercises)).toEqual(backup.data.program[0]!.days.flatMap((d) => d.exercises))
+      const [first, ...others] = data.program[0]!.days
+      const muscles = first!.exercises.map((e) => e.muscle)
+      expect(muscles).toEqual([...new Set(muscles)].flatMap((m) => muscles.filter((x) => x === m)))
+      expect(first!.exercises.map((e) => e.uid).sort()).toEqual(backup.data.program[0]!.days[0]!.exercises.map((e) => e.uid).sort())
+      expect(others.flatMap((d) => d.exercises)).toEqual(backup.data.program[0]!.days.slice(1).flatMap((d) => d.exercises))
       expect(data.sessions).toEqual(backup.data.sessions)
     }
   })

@@ -1,9 +1,9 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type { ExercisePrefs, Profile, Program, Session, SetLog } from '../engine/types.ts'
-import { mergeProfile, mergeProgram, mergeSession, upgradeProfile } from './migrate.ts'
+import { groupProgram, mergeProfile, mergeProgram, mergeSession, upgradeProfile } from './migrate.ts'
 
 /** Verhoog bij elke schemawijziging, voeg hieronder een version(n).upgrade toe en een stap in migrateBackup. */
-export const SCHEMA_VERSION = 4
+export const SCHEMA_VERSION = 5
 
 export class SportControlDB extends Dexie {
   profile!: EntityTable<Profile, 'id'>
@@ -30,5 +30,7 @@ export class SportControlDB extends Dexie {
       await tx.table('program').toCollection().modify((p, ref) => { ref.value = mergeProgram(p) })
       await tx.table('sessions').toCollection().modify((s, ref) => { ref.value = mergeSession(s) })
     })
+    // 5: oefeningen per spiergroep bij elkaar.
+    this.version(5).stores({}).upgrade((tx) => tx.table('program').toCollection().modify((p, ref) => { ref.value = groupProgram(p) }))
   }
 }

@@ -13,7 +13,7 @@ import { BodyMap } from '../ui/BodyMap.tsx'
 import { Button, Confirm, IconButton, Numpad } from '../ui/controls.tsx'
 import { requestPersistence, useToday } from '../ui/device.ts'
 import { go } from '../ui/router.ts'
-import { ExerciseRow } from './exerciseParts.tsx'
+import { ExerciseRow, MuscleGroups } from './exerciseParts.tsx'
 import { CountsStep, PlaceStep, Shortages, WeekStep } from './profileSteps.tsx'
 
 const TOTAL = 4
@@ -119,10 +119,9 @@ function WeightsStep({ profile, prefs, previous, weights, onChange }: WeightsPro
     <div className="flex flex-col gap-8">
       {fromToday(program.days.map((d) => d.weekday!), today).map((w) => program.days.find((d) => d.weekday === w)!).map((day) => (
         <section key={day.id}>
-          <h2 className="title text-[22px]">{t.weekday(day.weekday!)}</h2>
+          <h2 className="title text-[28px]">{t.weekday(day.weekday!)}</h2>
           <p className="label mt-1 mb-3">{t.dayName(day)}, {t.about(dayMinutes(day, profile, prefs))}</p>
-          <ul className="-mx-5 flex flex-col gap-1">
-            {day.exercises.map((p) => {
+          <MuscleGroups className="" listClass="-mx-5 flex flex-col gap-1" items={day.exercises} setsOf={(p) => { const e = getExercise(p.exerciseId); return configFor(e, profile, prefs.find((x) => x.exerciseId === e.id)).sets }} render={(p) => {
               const e = getExercise(p.exerciseId)
               const c = configFor(e, profile, prefs.find((x) => x.exerciseId === e.id))
               const value = valueOf(e.id)
@@ -133,8 +132,7 @@ function WeightsStep({ profile, prefs, previous, weights, onChange }: WeightsPro
                     <button type="button" aria-label={o.weightLabel(e.name, text)} onClick={() => setOpen(e.id)} className={`press ml-2 min-h-[52px] min-w-[84px] shrink-0 rounded-[var(--radius-control)] bg-raised px-3 whitespace-nowrap ${text ? 'title text-[17px]' : 'text-[15px] font-[650]'}`}>{text ?? o.weightEmpty}</button>
                   )} />
               )
-            })}
-          </ul>
+            }} />
         </section>
       ))}
       <Shortages program={program} />

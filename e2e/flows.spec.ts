@@ -269,6 +269,17 @@ test('rooster: begint vandaag, verschuiven is twee tikken, elke week kan ook', a
   await expect(rows.nth(3).getByRole('button', { name: /Borst, rug en benen$/ }).first()).toBeVisible()
 })
 
+test('elke dag toont per spiergroep wat je doet', async ({ page }) => {
+  await onboard(page)
+  const main = page.getByRole('main')
+  const check = async () => { for (const m of ['Borst', 'Rug', 'Benen']) await expect(main.getByRole('heading', { level: 3, name: new RegExp(`^${m} ?\\d oefening`) })).toHaveCount(1) }
+  await check()
+  await expect(main.getByRole('region', { name: 'Borst', exact: true }).getByRole('listitem')).toHaveCount(2)
+  await page.goto('/#/schema')
+  await main.getByRole('listitem').first().getByRole('button').first().click()
+  await check()
+})
+
 test('schema: dag verschuiven en oefening voor altijd vervangen', async ({ page }) => {
   await onboard(page)
   await page.goto('/#/schema')

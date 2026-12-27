@@ -1,3 +1,4 @@
+import { groupByMuscle } from './session.ts'
 import { groupOf, MUSCLES } from './types.ts'
 import type { BodyPart, DayKind, Exercise, ExercisePrefs, Experience, Equipment, ISODate, Muscle, Pattern, PlannedExercise, Profile, Program, ProgramDay, Weekday } from './types.ts'
 
@@ -88,8 +89,8 @@ export function clashes(a: Pattern, b: Pattern): boolean {
   return a === b || NEAR_EQUAL.some(([x, y]) => (a === x && b === y) || (a === y && b === x))
 }
 
-/** Zwaar en samengesteld eerst, daarna isolatie, kuiten en buik achteraan. */
-export function sortWorkout<T extends { exerciseId: string }>(items: T[], find: (id: string) => Exercise): T[] {
+/** Per spiergroep bij elkaar. De groep met de zwaarste oefening eerst, buik achteraan; binnen een groep samengesteld eerst. */
+export function sortWorkout<T extends { exerciseId: string; muscle: Muscle }>(items: T[], find: (id: string) => Exercise): T[] {
   const rank = (item: T): number => {
     const e = find(item.exerciseId)
     if (e.primary === 'buik') return 400
@@ -97,7 +98,7 @@ export function sortWorkout<T extends { exerciseId: string }>(items: T[], find: 
     if (e.type === 'samengesteld') return COMPOUND_ORDER.indexOf(e.pattern)
     return 100 + ISOLATION_ORDER.indexOf(e.primary)
   }
-  return [...items].sort((a, b) => rank(a) - rank(b))
+  return groupByMuscle([...items].sort((a, b) => rank(a) - rank(b)))
 }
 
 export interface GeneratorInput {

@@ -2,7 +2,8 @@ import { useState, type ReactNode } from 'react'
 import { useAppData } from '../data/hooks.ts'
 import { EXERCISES, getExercise } from '../data/exercises.ts'
 import { alternatives } from '../engine/generator.ts'
-import type { Exercise } from '../engine/types.ts'
+import { muscleRuns } from '../engine/session.ts'
+import type { Exercise, Muscle } from '../engine/types.ts'
 import { t } from '../i18n/nl.ts'
 import { IconButton } from '../ui/controls.tsx'
 import { ExerciseMedia } from '../ui/ExerciseMedia.tsx'
@@ -23,6 +24,20 @@ export function ExerciseRow({ exercise, meta, onClick, trailing, label, compact,
         : <div className="flex min-w-0 flex-1 items-center gap-4">{body}</div>}
       {trailing}
     </li>
+  )
+}
+
+/** Oefeningen onder een kop per spiergroep, met wat je er in totaal voor doet. */
+export function MuscleGroups<T extends { muscle: Muscle }>({ items, setsOf, render, className = 'px-5', listClass = 'flex flex-col gap-1' }: { items: T[]; setsOf?: (item: T) => number; render: (item: T) => ReactNode; className?: string; listClass?: string }) {
+  return (
+    <div className="flex flex-col gap-6">
+      {muscleRuns(items).map((run, i) => (
+        <section key={`${run.muscle}-${i}`} aria-label={t.muscle(run.muscle)}>
+          <h3 className={`mb-2 ${className}`}><span className="title text-[22px]">{t.muscle(run.muscle)}</span>{setsOf && <span className="label ml-3">{t.exercises(run.items.length)}, {t.sets(run.items.reduce((n, x) => n + setsOf(x), 0))}</span>}</h3>
+          <ul className={listClass}>{run.items.map(render)}</ul>
+        </section>
+      ))}
+    </div>
   )
 }
 

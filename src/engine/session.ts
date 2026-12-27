@@ -1,4 +1,4 @@
-import type { Session, SessionEntry, SetLog } from './types.ts'
+import type { Session, SessionEntry, SetLog, Muscle } from './types.ts'
 
 export const WARMUP_REST = 60
 
@@ -47,6 +47,30 @@ export function recheckEntry(session: Session, uid: string, sets: SetLog[]): Ses
   const entry = entries.find((e) => e.uid === uid)
   const current = entry?.status === 'open' ? uid : session.currentUid === uid ? nextOpen(entries, uid) : session.currentUid
   return { ...session, entries, currentUid: current }
+}
+
+/** Opeenvolgende oefeningen van dezelfde spiergroep bij elkaar. */
+export function muscleRuns<T extends { muscle: Muscle }>(items: T[]): { muscle: Muscle; items: T[] }[] {
+  const runs: { muscle: Muscle; items: T[] }[] = []
+  for (const item of items) {
+    const last = runs.at(-1)
+    if (last?.muscle === item.muscle) last.items.push(item)
+    else runs.push({ muscle: item.muscle, items: [item] })
+  }
+  return runs
+}
+
+/** Zet alles per spiergroep bij elkaar; de groep die het eerst voorkomt gaat voor. */
+export const groupByMuscle = <T extends { muscle: Muscle }>(items: T[]): T[] =>
+  [...new Set(items.map((i) => i.muscle))].flatMap((m) => items.filter((i) => i.muscle === m))
+
+/** Verplaatst een oefening binnen zijn spiergroep; aan de rand van de groep verhuist de hele groep. */
+export function moveInGroups<T extends { muscle: Muscle }>(items: T[], index: number, delta: -1 | 1): T[] {
+  const [item, neighbour] = [items[index], items[index + delta]]
+  if (!item || !neighbour) return items
+  if (item.muscle === neighbour.muscle) return moveItem(items, index, delta)
+  const runs = muscleRuns(items)
+  return moveItem(runs, runs.findIndex((r) => r.items.includes(item)), delta).flatMap((r) => r.items)
 }
 
 export function moveItem<T>(items: T[], index: number, delta: -1 | 1): T[] {

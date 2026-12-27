@@ -14,7 +14,7 @@ import { unlockAudio, useToday } from '../ui/device.ts'
 import { FitTitle } from '../ui/FitTitle.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { go } from '../ui/router.ts'
-import { ExerciseRow } from './exerciseParts.tsx'
+import { ExerciseRow, MuscleGroups } from './exerciseParts.tsx'
 import { ExerciseSheet } from './ExerciseSheet.tsx'
 import { MoveSheet } from './MoveSheet.tsx'
 
@@ -30,10 +30,10 @@ export function Today() {
   const isToday = upcoming?.date === today
 
   const items = active
-    ? active.entries.map((e) => ({ uid: e.uid, id: e.exerciseId, once: false, config: e.config, status: e.status }))
+    ? active.entries.map((e) => ({ uid: e.uid, id: e.exerciseId, muscle: e.muscle, once: false, config: e.config, status: e.status }))
     : day.exercises.map((p) => {
       const id = p.onceId ?? p.exerciseId
-      return { uid: p.uid, id, once: Boolean(p.onceId), config: configFor(getExercise(id), profile, prefs.find((x) => x.exerciseId === id)), status: 'open' as const }
+      return { uid: p.uid, id, muscle: p.muscle, once: Boolean(p.onceId), config: configFor(getExercise(id), profile, prefs.find((x) => x.exerciseId === id)), status: 'open' as const }
     })
   const advices = useAdvices(items.map((i) => i.id))
   const primary = [...new Set(items.map((i) => getExercise(i.id).primary))] as BodyPart[]
@@ -97,8 +97,7 @@ export function Today() {
 
       <section aria-label={t.dayName(day)} className="pb-8">
         {showsRest && <h2 className="title px-5 pt-3 pb-4 text-[24px]">{t.dayName(day)}<span className="label ml-3">{t.minutes(dayMinutes(day, profile, prefs))}</span></h2>}
-        <ul className="flex flex-col gap-1">
-          {items.map((item) => {
+        <MuscleGroups items={items} setsOf={(item) => item.config.sets} render={(item) => {
             const e = getExercise(item.id)
             const advice = advices?.[item.id]
             const showWeight = advice?.weight != null && (advice.weight > 0 || e.weightMode !== 'lichaam')
@@ -107,8 +106,7 @@ export function Today() {
                 trailing={item.status === 'klaar' ? <Icon name="check" /> : undefined}
                 meta={<>{t.exercise.plan(e, item.config.sets, item.config.repMin, item.config.repMax)}{showWeight && <span className="text-ink">, {t.weight(e, advice!.weight!)}</span>}{item.once && <span className="block">{t.today.once}</span>}{item.status === 'overgeslagen' && <span className="block">{t.workout.skipped}</span>}</>} />
             )
-          })}
-        </ul>
+          }} />
       </section>
       {moving && <MoveSheet {...moving} onClose={() => setMoving(null)} />}
       {open && (() => {

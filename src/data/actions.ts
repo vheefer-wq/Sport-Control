@@ -3,7 +3,7 @@ import { workoutMinutes } from '../engine/duration.ts'
 import { generateProgram, sortWorkout } from '../engine/generator.ts'
 import { advise, configFor } from '../engine/progression.ts'
 import { completeInQueue, hasFixedDays, moveFixedDay, moveTrainingDay, promoteInQueue, skipFixedDay, swapProgramDays, swapWeekdays } from '../engine/schedule.ts'
-import { afterSet, dayOfSession, moveItem, nextOpen, recheckEntry } from '../engine/session.ts'
+import { afterSet, dayOfSession, moveInGroups, moveItem, nextOpen, recheckEntry } from '../engine/session.ts'
 import { newRecord, toExerciseSessions, type RecordKind } from '../engine/stats.ts'
 import { groupOf } from '../engine/types.ts'
 import type { Advice, ExercisePrefs, ISODate, PlannedExercise, Profile, Program, ProgramDay, Session, SessionEntry, SetLog, Weekday } from '../engine/types.ts'
@@ -245,7 +245,7 @@ export function createActions(repo: Repository, now: () => number = Date.now) {
       const previous = { ...program, days: program.days.map((d) => ({ ...d, exercises: d.exercises.map((p) => (p.exerciseId === replacedBy ? { ...p, exerciseId } : p)) })) }
       await repo.saveProgram(generateProgram({ library: EXERCISES, profile: await profileOf(), prefs: await repo.listPrefs(), previous, block: program.block, blockStart: program.blockStart }))
     }),
-    reorderInDay: (dayId: string, index: number, delta: -1 | 1) => editDay(dayId, (d) => ({ ...d, exercises: moveItem(d.exercises, index, delta) })),
+    reorderInDay: (dayId: string, index: number, delta: -1 | 1) => editDay(dayId, (d) => ({ ...d, exercises: moveInGroups(d.exercises, index, delta) })),
     removeFromDay: (dayId: string, uid: string) => editDay(dayId, (d) => (d.exercises.length > 1 ? { ...d, exercises: d.exercises.filter((p) => p.uid !== uid) } : d)),
     addToDay: (dayId: string, exerciseId: string) => editDay(dayId, (d) => ({
       ...d, exercises: sortWorkout([...d.exercises, { uid: `${dayId}:extra:${newId()}`, exerciseId, muscle: groupOf(getExercise(exerciseId).primary), role: 'aanvullend' }], getExercise),
