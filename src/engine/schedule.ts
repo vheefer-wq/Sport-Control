@@ -152,20 +152,12 @@ export function openTrainings(plan: Plan, sessions: DoneSession[], today: ISODat
   })
 }
 
-/** Verdeelt een aantal trainingen gelijkmatig over de week, te beginnen vandaag. Dagen in `keep` blijven staan. */
-export function spreadDays(count: number, today: ISODate, keep: Weekday[] = []): Weekday[] {
-  const first = weekdayOf(today)
-  const at = (offset: number) => ((first + offset) % 7) as Weekday
-  const wanted = Array.from({ length: count }, (_, i) => at(Math.floor((i * 7) / count)))
+/** Verdeelt een aantal trainingen gelijkmatig over de week, te beginnen op maandag. Dagen in `keep` blijven staan. */
+export function spreadDays(count: number, keep: Weekday[] = []): Weekday[] {
+  const wanted = Array.from({ length: count }, (_, i) => Math.floor((i * 7) / count) as Weekday)
   const chosen = keep.slice(0, count)
-  for (const d of [...wanted, ...Array.from({ length: 7 }, (_, i) => at(i))]) if (chosen.length < count && !chosen.includes(d)) chosen.push(d)
+  for (const d of [...wanted, 0, 1, 2, 3, 4, 5, 6] as Weekday[]) if (chosen.length < count && !chosen.includes(d)) chosen.push(d)
   return chosen.sort((a, b) => a - b)
-}
-
-/** Weekdagen op volgorde vanaf vandaag. */
-export const fromToday = (days: readonly Weekday[], today: ISODate): Weekday[] => {
-  const first = weekdayOf(today)
-  return [...days].sort((a, b) => ((a - first + 7) % 7) - ((b - first + 7) % 7))
 }
 
 /** Wisselt twee weekdagen in de keuzes van de gebruiker; een lege dag wordt rust. */

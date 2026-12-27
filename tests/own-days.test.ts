@@ -147,13 +147,12 @@ describe('vaste dagen', () => {
     expect(next.queue).toEqual(next.days.map((d) => d.id))
     expect(openTrainings(next, [], addDays(MON, 2))).toEqual([])
   })
-  it('trainingen verdelen begint vandaag', () => {
-    const wed = addDays(MON, 2)
-    expect(spreadDays(1, wed)).toEqual([2])
-    expect(spreadDays(3, wed)).toEqual([2, 4, 6])
-    expect(spreadDays(7, wed)).toEqual([0, 1, 2, 3, 4, 5, 6])
-    expect(spreadDays(3, wed, [3])).toEqual([2, 3, 4])
-    for (let n = 1; n <= 7; n++) expect(new Set(spreadDays(n, wed, [0, 5])).size).toBe(n)
+  it('trainingen verdelen begint op maandag', () => {
+    expect(spreadDays(1)).toEqual([0])
+    expect(spreadDays(3)).toEqual([0, 2, 4])
+    expect(spreadDays(7)).toEqual([0, 1, 2, 3, 4, 5, 6])
+    expect(spreadDays(3, [3])).toEqual([0, 2, 3])
+    for (let n = 1; n <= 7; n++) expect(new Set(spreadDays(n, [0, 5])).size).toBe(n)
   })
   it('een net toegevoegde dag telt niet als gemist', () => {
     const wed = addDays(MON, 2)

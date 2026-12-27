@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { chooseWeight, importBackup, mainButton, onboard, startWorkout } from './helpers.ts'
+import { chooseWeight, importBackup, mainButton, onboard, onMonday, startWorkout } from './helpers.ts'
 import { eightWeeks, standstill } from './seed.ts'
 
 test('onboarding met standaardkeuzes in hooguit 9 tikken', async ({ page }) => {
@@ -117,24 +117,29 @@ test('hele training: opwarmset, afronden, resultaat en doorgeschoven rij', async
 async function onboardThenSeed(page: Parameters<typeof onboard>[0]) { await onboard(page); return eightWeeks() }
 
 test('vragen in volgorde: spiergroepen, oefeningen, sets, herhalingen en gewicht', async ({ page }) => {
+  await onMonday(page)
   await page.goto('/')
   const next = () => page.getByRole('button', { name: 'Volgende', exact: true }).click()
   await page.getByRole('button', { name: 'Begrepen, begin' }).click()
-  // Vandaag trainen, dan staat deze training meteen klaar.
-  const names = ['Zondag', 'Maandag', 'Dinsdag', 'Woensdag', 'Donderdag', 'Vrijdag', 'Zaterdag']
-  const day = await page.evaluate(() => new Date().getDay())
   const pick = async (name: string, muscles: string[]) => {
     const group = page.getByRole('group', { name })
     if (!(await group.isVisible())) await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
     for (const m of muscles) await group.getByRole('button', { name: m }).click()
   }
   await page.getByRole('radio', { name: '2', exact: true }).click()
-  await pick(names[day]!, ['Borst', 'Triceps'])
+  // De week loopt van maandag tot en met zondag, met rustdagen ertussen.
+  await expect(page.getByRole('main').getByRole('listitem').locator('.title')).toHaveText(['Maandag', 'Dinsdag', 'Woensdag', 'Donderdag', 'Vrijdag', 'Zaterdag', 'Zondag'])
+  await pick('Maandag', ['Borst', 'Triceps'])
   // De tweede training naar een andere dag.
-  await pick(names[(day + 3) % 7]!, ['Rug'])
+  await pick('Donderdag', ['Rug'])
   await page.getByRole('button', { name: 'Andere dag' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: new RegExp(`^${names[(day + 2) % 7]!}`) }).click()
-  await expect(page.getByRole('button', { name: new RegExp(`^${names[(day + 2) % 7]!}.*Rug`) })).toBeVisible()
+  await page.getByRole('dialog').getByRole('button', { name: /^Woensdag/ }).click()
+  await expect(page.getByRole('button', { name: /^Woensdag.*Rug/ })).toBeVisible()
+  // Een rustdag wordt met één tik een sportdag, en weer terug.
+  await page.getByRole('button', { name: /^Zondag.*Rust/ }).click()
+  await expect(page.getByRole('radio', { name: '3', exact: true })).toBeChecked()
+  await page.getByRole('button', { name: 'Maak rustdag' }).click()
+  await expect(page.getByRole('radio', { name: '2', exact: true })).toBeChecked()
   await next()
   // Borst: 2 oefeningen, 4 sets van 8. Triceps: 1 oefening, 3 sets van 12.
   const set = async (muscle: string, what: string, from: number, to: number) => {
@@ -174,7 +179,7 @@ test('vragen in volgorde: spiergroepen, oefeningen, sets, herhalingen en gewicht
   // Later opnieuw: zelfde vragen, eerdere antwoorden staan klaar en resultaten blijven.
   await page.goto('/#/profiel')
   await page.getByRole('button', { name: 'Maak een nieuw plan' }).click()
-  await expect(page.getByRole('button', { name: new RegExp(`^${names[day]!}.*Borst, Triceps`) })).toBeVisible()
+  await expect(page.getByRole('button', { name: new RegExp(`^Maandag.*Borst, Triceps`) })).toBeVisible()
   await next()
   await expect(page.getByText('2 oefeningen, 4 x 8')).toBeVisible()
   await next(); await next()
@@ -245,6 +250,7 @@ test('exporteren, wissen en importeren geeft dezelfde data', async ({ page }) =>
 })
 
 test('rooster: begint vandaag, verschuiven is twee tikken, elke week kan ook', async ({ page }) => {
+  await onMonday(page)
   await onboard(page)
   const main = page.getByRole('main')
   // Vandaag kan niet: naar morgen.
@@ -270,6 +276,7 @@ test('rooster: begint vandaag, verschuiven is twee tikken, elke week kan ook', a
 })
 
 test('elke dag toont per spiergroep wat je doet', async ({ page }) => {
+  await onMonday(page)
   await onboard(page)
   const main = page.getByRole('main')
   const check = async () => { for (const m of ['Borst', 'Rug', 'Benen']) await expect(main.getByRole('heading', { level: 3, name: new RegExp(`^${m} ?\\d oefening`) })).toHaveCount(1) }
@@ -281,6 +288,7 @@ test('elke dag toont per spiergroep wat je doet', async ({ page }) => {
 })
 
 test('oefening op een dag vervangen met één tik, en terug', async ({ page }) => {
+  await onMonday(page)
   await onboard(page)
   for (const url of ['/#/vandaag', '/#/schema']) {
     await page.goto(url)
@@ -305,6 +313,7 @@ test('oefening op een dag vervangen met één tik, en terug', async ({ page }) =
 })
 
 test('schema: dag verschuiven en oefening voor altijd vervangen', async ({ page }) => {
+  await onMonday(page)
   await onboard(page)
   await page.goto('/#/schema')
   await page.getByRole('main').getByRole('listitem').first().getByRole('button').first().click()

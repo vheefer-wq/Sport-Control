@@ -1,10 +1,10 @@
-// Maakt het app-icoon en de iOS-opstartschermen uit één merkteken.
+// Maakt het app-icoon en de iOS-opstartschermen uit het logo, src/ui/logo.svg.
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import sharp from 'sharp'
 
 const ROOT = join(import.meta.dirname, '..')
-const mark = '<g fill="#F5F5F2"><path d="M6 57l3.500-14h82L88 57z" opacity=".32"/><path d="M18 73l11.500-46h13L31 73z"/></g><path d="M48 84l17-68h17L65 84z" fill="#FF4B1F"/>'
+const mark = (await readFile(join(ROOT, 'src/ui/logo.svg'), 'utf8')).replace(/^<svg[^>]*>|<\/svg>\s*$/g, '')
 /** scale is het aandeel van de kortste zijde dat het merkteken vult. */
 const svg = (w, h, scale, round = 0) => {
   const size = Math.min(w, h) * scale

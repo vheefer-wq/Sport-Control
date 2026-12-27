@@ -5,13 +5,13 @@ import { daysComplete, defaultProfile, previewProgram, withDefaults, withoutOwnC
 import { getExercise } from '../data/exercises.ts'
 import { actions, useAdvices, type AppData } from '../data/hooks.ts'
 import { configFor } from '../engine/progression.ts'
-import { fromToday } from '../engine/schedule.ts'
 import { MUSCLES, type ExercisePrefs, type Profile, type Program } from '../engine/types.ts'
 import { loadFor, roundToExisting } from '../engine/weights.ts'
 import { t } from '../i18n/nl.ts'
 import { BodyMap } from '../ui/BodyMap.tsx'
+import logo from '../ui/logo.svg'
 import { Button, Confirm, IconButton, Numpad } from '../ui/controls.tsx'
-import { requestPersistence, useToday } from '../ui/device.ts'
+import { requestPersistence } from '../ui/device.ts'
 import { go } from '../ui/router.ts'
 import { ExerciseRow, MuscleGroups } from './exerciseParts.tsx'
 import { CountsStep, PlaceStep, Shortages, WeekStep } from './profileSteps.tsx'
@@ -66,6 +66,7 @@ export function Onboarding({ current: now }: { current?: Pick<AppData, 'profile'
           <div className="absolute inset-x-0 bottom-0 h-3/5 bg-gradient-to-t from-bg to-transparent" />
         </div>
         <div className="relative px-5 pb-[calc(20px+var(--safe-bottom))]">
+          <img src={logo} alt="" className="mb-3 size-[76px] short:hidden" />
           <h1 className="display text-[clamp(44px,14vw,60px)]">{o.welcome}</h1>
           <p className="mt-4 text-muted">{o.welcomeText}</p>
           <h2 className="title mt-7 short:mt-4 text-[18px]">{o.safetyTitle}</h2>
@@ -114,10 +115,9 @@ function WeightsStep({ profile, prefs, previous, weights, onChange }: WeightsPro
   const band = editing?.weightMode === 'band'
   const valueOf = (id: string) => weights[id] ?? planned?.[id]?.weight ?? null
   const o = t.onboarding
-  const today = useToday()
   return (
     <div className="flex flex-col gap-8">
-      {fromToday(program.days.map((d) => d.weekday!), today).map((w) => program.days.find((d) => d.weekday === w)!).map((day) => (
+      {program.days.map((day) => (
         <section key={day.id}>
           <h2 className="title text-[28px]">{t.weekday(day.weekday!)}</h2>
           <p className="label mt-1 mb-3">{t.dayName(day)}, {t.about(dayMinutes(day, profile, prefs))}</p>

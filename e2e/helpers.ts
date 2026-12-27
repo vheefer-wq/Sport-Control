@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import type { Backup } from '../src/data/repo.ts'
 
-/** Eén training per week, vandaag, met drie spiergroepen, verder de standaardkeuzes; geeft het aantal tikken terug. */
+/** Eén training per week, op maandag, met drie spiergroepen, verder de standaardkeuzes; geeft het aantal tikken terug. */
 export async function onboard(page: Page): Promise<number> {
   await page.goto('/')
   let taps = 0
@@ -20,6 +20,11 @@ export async function onboard(page: Page): Promise<number> {
   await tap('Naar vandaag')
   await expect(page.getByRole('navigation')).toBeVisible()
   return taps
+}
+
+/** Zet de klok op een maandag, zodat de eerste training vandaag is. */
+export async function onMonday(page: Page): Promise<void> {
+  await page.clock.install({ time: new Date(2026, 5, 15, 10) })
 }
 
 export async function startWorkout(page: Page): Promise<void> {

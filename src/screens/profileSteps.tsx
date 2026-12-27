@@ -4,7 +4,7 @@ import { measureLongest, previewProgram, syncDayMuscles } from '../data/defaults
 import { allMuscles, DURATIONS, MAX_COUNT, suggestFit, type FitSuggestion } from '../engine/duration.ts'
 import { weekdayOf } from '../engine/dates.ts'
 import { MAX_REPS } from '../engine/progression.ts'
-import { fromToday, spreadDays, swapWeekdays } from '../engine/schedule.ts'
+import { spreadDays, swapWeekdays } from '../engine/schedule.ts'
 import { EQUIPMENT, MUSCLES, type Equipment, type ExercisePrefs, type Experience, type Muscle, type MuscleGoal, type Profile, type Program, type Weekday } from '../engine/types.ts'
 import { t } from '../i18n/nl.ts'
 import { bestView, BodyMap } from '../ui/BodyMap.tsx'
@@ -50,21 +50,23 @@ export function DaysStep({ profile, onChange }: StepProps) {
   )
 }
 
-/** Hoe vaak per week, en per training de spiergroepen en de dag. De eerste training is vandaag. */
+/** Hoe vaak per week, en dan de week van maandag tot en met zondag met per sportdag de spiergroepen. */
 export function WeekStep({ profile, onChange }: StepProps) {
   const today = useToday()
   const chosen = profile.dayMuscles ?? {}
-  const days = fromToday(profile.trainingDays, today)
+  const days = profile.trainingDays
   const [open, setOpen] = useState<Weekday | null>(days[0] ?? null)
   const [moving, setMoving] = useState<Weekday | null>(null)
   const s = t.onboarding
   const apply = (next: Weekday[], muscles = chosen) => onChange({ trainingDays: next, dayMuscles: Object.fromEntries(next.map((d) => [d, muscles[d] ?? []])) })
   const setCount = (n: number) => {
     // Ingevulde trainingen blijven staan; lege worden opnieuw verdeeld.
-    const next = spreadDays(n, today, days.filter((d) => chosen[d]?.length))
+    const next = spreadDays(n, days.filter((d) => chosen[d]?.length))
     apply(next)
-    if (open === null || !next.includes(open)) setOpen(fromToday(next, today).find((d) => !chosen[d]?.length) ?? null)
+    if (open === null || !next.includes(open)) setOpen(next.find((d) => !chosen[d]?.length) ?? null)
   }
+  const add = (d: Weekday) => { apply([...days, d].sort((a, b) => a - b)); setOpen(d) }
+  const rest = (d: Weekday) => { apply(days.filter((x) => x !== d)); setOpen(null) }
   const move = (from: Weekday, to: Weekday) => {
     const next = swapWeekdays(profile, from, to)
     onChange({ trainingDays: next.trainingDays, dayMuscles: next.dayMuscles })
@@ -78,7 +80,17 @@ export function WeekStep({ profile, onChange }: StepProps) {
       <h2 className="title mb-3 text-[19px]">{s.timesPerWeek}</h2>
       <Segmented label={s.timesPerWeek} value={days.length || null} onChange={setCount} options={[1, 2, 3, 4, 5, 6, 7].map((n) => ({ value: n, label: String(n) }))} />
       <ul className="mt-5 flex flex-col gap-1.5">
-        {days.map((d, i) => {
+        {WEEK.map((d) => {
+          const i = days.indexOf(d)
+          const isToday = d === first && `, ${t.schema.today.toLowerCase()}`
+          if (i < 0) return (
+            <li key={d}>
+              <button type="button" onClick={() => add(d)} className="press flex min-h-[56px] w-full items-center gap-4 px-4 text-left text-muted">
+                <span className="min-w-0 flex-1"><span className="title text-[20px]">{t.weekday(d)}</span> <span className="ml-2 text-[14px]">{t.schema.rest}{isToday}</span></span>
+                <Icon name="plus" className="shrink-0" />
+              </button>
+            </li>
+          )
           const muscles = chosen[d] ?? []
           const expanded = open === d
           return (
@@ -86,7 +98,7 @@ export function WeekStep({ profile, onChange }: StepProps) {
               <button type="button" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : d)} className="press flex min-h-[76px] w-full items-center gap-4 px-4 py-2 text-left">
                 <span className="min-w-0 flex-1">
                   <span className="title block text-[20px]">{t.weekday(d)}</span>
-                  <span className="mt-0.5 block text-[14px] text-muted">{s.trainingNumber(i + 1)}{d === first && `, ${t.schema.today.toLowerCase()}`}</span>
+                  <span className="mt-0.5 block text-[14px] text-muted">{s.trainingNumber(i + 1)}{isToday}</span>
                   <span className={`mt-0.5 block text-[14px] ${muscles.length === 0 ? 'font-[650]' : 'text-muted'}`}>{muscles.length === 0 ? s.musclesEmpty : t.muscleList(MUSCLES.filter((m) => muscles.includes(m)))}</span>
                 </span>
                 {muscles.length > 0 && <BodyMap primary={muscles} className="h-[60px] shrink-0" label="" />}
@@ -104,7 +116,7 @@ export function WeekStep({ profile, onChange }: StepProps) {
                       )
                     })}
                   </div>
-                  <Button variant="quiet" icon="kalender" className="mt-1.5 w-full" onClick={() => setMoving(d)}>{s.otherDay}</Button>
+                  <div className="mt-1.5 flex gap-1.5"><Button variant="quiet" icon="kalender" className="flex-1" onClick={() => setMoving(d)}>{s.otherDay}</Button><Button variant="quiet" className="flex-1" onClick={() => rest(d)}>{s.makeRest}</Button></div>
                 </div>
               )}
             </li>
@@ -115,7 +127,7 @@ export function WeekStep({ profile, onChange }: StepProps) {
       {moving !== null && (
         <Sheet title={s.otherDay} onClose={() => setMoving(null)}>
           <div className="flex flex-col gap-2">
-            {fromToday(WEEK, today).filter((d) => d !== moving).map((d) => (
+            {WEEK.filter((d) => d !== moving).map((d) => (
               <Button key={d} className="!justify-between min-h-14" onClick={() => move(moving, d)}><span>{t.weekday(d)}</span><span className="text-muted">{profile.trainingDays.includes(d) ? t.move.swaps(s.trainingNumber(days.indexOf(d) + 1)) : t.move.free}</span></Button>
             ))}
           </div>

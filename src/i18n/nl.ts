@@ -156,7 +156,7 @@ export const t = {
     begin: 'Begrepen, begin',
     days: 'Wanneer train je?', daysCount: (n: number) => `${plural(n, 'dag', 'dagen')} per week`,
     daysNone: 'Kies minstens 1 dag.',
-    muscles: 'Hoe ziet je week eruit?', musclesHint: 'Kies hoe vaak je sport. Kies daarna per training je spiergroepen.', timesPerWeek: 'Keer per week', trainingNumber: (n: number) => `Training ${n}`, musclesEmpty: 'Kies spiergroepen', otherDay: 'Andere dag', musclesMode: 'Wie deelt in?', musclesOwn: 'Ik kies zelf', musclesAuto: 'App kiest',
+    muscles: 'Hoe ziet je week eruit?', musclesHint: 'Kies hoe vaak je sport. Kies daarna per dag je spiergroepen.', timesPerWeek: 'Keer per week', trainingNumber: (n: number) => `Training ${n}`, musclesEmpty: 'Kies spiergroepen', otherDay: 'Andere dag', makeRest: 'Maak rustdag', musclesMode: 'Wie deelt in?', musclesOwn: 'Ik kies zelf', musclesAuto: 'App kiest',
     musclesOwnHint: 'Elke training hoort bij zijn eigen dag. Verschuiven kan altijd, en wat je mist blijft klaarstaan.', musclesAutoHint: 'De app verdeelt alle spiergroepen over je sportdagen. Mis je een dag, dan schuift de training door.',
     musclesUnused: (m: Muscle[]) => `Deze week niet aan bod: ${list(m.map((x) => muscles[x].toLowerCase()))}.`,
     equipment: 'Waar train je?', equipmentHint: 'Kies een basis. Tik daaronder weg wat er niet is.', equipmentCount: (n: number) => (n === 0 ? 'Alleen lichaamsgewicht' : `${plural(n, 'apparaat', 'apparaten')} gekozen`),
