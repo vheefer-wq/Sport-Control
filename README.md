@@ -26,6 +26,8 @@ Bekijken: `npm run preview` of `npm run preview:prive`.
 
 De app is een map met losse bestanden. Zet de inhoud van `dist/` op een host met HTTPS, bijvoorbeeld Cloudflare Pages of Netlify (map slepen is genoeg, er is geen server nodig).
 
+Met Netlify gaat het vanzelf: koppel de GitHub-repository, `netlify.toml` bevat de instellingen. Elke push naar de gekozen branch wordt dan een update.
+
 `dist-prive/` bevat externe foto's. Zet die alleen achter een inlog of wachtwoord van je host, nooit op een openbaar adres.
 
 Een update publiceer je op hetzelfde adres. Een ander adres betekent een lege app: de gegevens horen bij het adres.
