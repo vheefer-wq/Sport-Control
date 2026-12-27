@@ -91,6 +91,7 @@ function fit(s: FitSuggestion): string {
   }
 }
 
+const dayMonth = (iso: ISODate) => `${fromISO(iso).getDate()} ${months[fromISO(iso).getMonth()]!.slice(0, 3)}`
 type AnyMuscle = Muscle | BodyPart
 type DayLike = { kind: DayKind; variant: string | null; muscles?: Muscle[] }
 const list = (items: string[]): string => (items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} en ${items.at(-1)}`)
@@ -153,10 +154,10 @@ export const t = {
     safetyTitle: 'Eerst dit',
     safety: 'Stop bij pijn. Heb je een blessure of medische klacht, overleg dan eerst met een arts of fysiotherapeut. Deze app geeft geen medisch advies.',
     begin: 'Begrepen, begin',
-    days: 'Wanneer train je?', daysHint: 'Tik je sportdagen aan, maximaal 6.', daysCount: (n: number) => `${plural(n, 'dag', 'dagen')} per week`,
-    daysNone: 'Kies minstens 1 dag.', daysMax: 'Zes is het maximum. Haal eerst een dag weg.',
-    muscles: 'Wat train je per dag?', musclesHint: 'Tik een dag open en kies je spiergroepen. Een lege dag is rust.', musclesMode: 'Wie deelt in?', musclesOwn: 'Ik kies zelf', musclesAuto: 'App kiest',
-    musclesOwnHint: 'Elke training hoort bij zijn eigen dag. Mis je er een, dan blijft hij die week klaarstaan.', musclesAutoHint: 'De app verdeelt alle spiergroepen over je sportdagen. Mis je een dag, dan schuift de training door.',
+    days: 'Wanneer train je?', daysCount: (n: number) => `${plural(n, 'dag', 'dagen')} per week`,
+    daysNone: 'Kies minstens 1 dag.',
+    muscles: 'Hoe ziet je week eruit?', musclesHint: 'Kies hoe vaak je sport. Kies daarna per training je spiergroepen.', timesPerWeek: 'Keer per week', trainingNumber: (n: number) => `Training ${n}`, musclesEmpty: 'Kies spiergroepen', otherDay: 'Andere dag', musclesMode: 'Wie deelt in?', musclesOwn: 'Ik kies zelf', musclesAuto: 'App kiest',
+    musclesOwnHint: 'Elke training hoort bij zijn eigen dag. Verschuiven kan altijd, en wat je mist blijft klaarstaan.', musclesAutoHint: 'De app verdeelt alle spiergroepen over je sportdagen. Mis je een dag, dan schuift de training door.',
     musclesUnused: (m: Muscle[]) => `Deze week niet aan bod: ${list(m.map((x) => muscles[x].toLowerCase()))}.`,
     equipment: 'Waar train je?', equipmentHint: 'Kies een basis. Tik daaronder weg wat er niet is.', equipmentCount: (n: number) => (n === 0 ? 'Alleen lichaamsgewicht' : `${plural(n, 'apparaat', 'apparaten')} gekozen`),
     counts: 'Hoeveel doe je?', countsHint: 'Per spiergroep, per training.', exercisesLabel: 'Oefeningen', perMuscle: 'Oefeningen per spiergroep', setsLabel: 'Sets', repsLabel: 'Herhalingen', repsMixed: 'Mix',
@@ -166,7 +167,7 @@ export const t = {
     weights: 'Hoeveel gewicht?', weightsHint: 'Dit is je plan. Vul in wat je nu tilt. Weet je het niet? Laat het leeg, dan vraagt de app het bij je eerste set.', weightEmpty: 'Vul in', weightLabel: (name: string, value: string | null) => `Gewicht voor ${name}: ${value ?? 'nog leeg'}`, noWeight: 'zonder gewicht',
     longest: 'Langste training', fits: 'Past binnen je tijd.', tooLong: (min: number) => `Dit duurt ${min} minuten langer dan je wilt.`, apply: 'Pas aan', keepAnyway: 'Ga je zo door, dan blijven alle oefeningen staan.',
     finish: 'Naar vandaag',
-    shortage: (m: Muscle, found: number) => `${muscles[m]}: met jouw apparaten ${found === 0 ? 'geen passende oefening' : found === 1 ? '1 verschillende beweging' : `${found} verschillende bewegingen`}.`,
+    shortage: (m: Muscle, found: number) => `${muscles[m]}: met jouw apparaten ${found === 0 ? 'geen passende oefening' : `${plural(found, 'oefening', 'oefeningen')} mogelijk`}.`,
     fewer: (m: string) => `Minder ${m.toLowerCase()}`, more: (m: string) => `Meer ${m.toLowerCase()}`,
   },
 
@@ -174,7 +175,7 @@ export const t = {
     start: 'Start', resume: 'Ga verder', rest: 'Rust', restNext: (day: string, name: string) => `${day}: ${name}`, trainAnyway: 'Toch nu trainen',
     done: 'Klaar', doneText: (name: string) => `${name} zit erop.`, viewResult: 'Bekijk resultaat', next: 'Volgende training', tomorrow: 'Morgen',
     busy: (done: number, total: number) => `${done} van ${total} oefeningen klaar`, once: 'Alleen vandaag',
-    noDay: 'Geen sportdag gepland', openTitle: 'Nog open deze week', openStart: 'Start', openLabel: (name: string) => `Start ${name}`,
+    noDay: 'Geen sportdag gepland', openTitle: 'Nog open', openStart: 'Start', openLabel: (name: string) => `Start ${name}`,
   },
 
   workout: {
@@ -216,11 +217,17 @@ export const t = {
     all: 'Alle sets', close: 'Naar vandaag', previousBest: (v: string) => `was ${v}`,
   },
 
+  move: {
+    button: 'Verschuif', title: (name: string) => `Verschuif ${name.toLowerCase()}`, how: 'Hoe lang?', once: 'Alleen deze keer', weekly: 'Elke week',
+    free: 'Vrij', pushes: (name: string) => `${name} schuift door`, swaps: (name: string) => `Wisselt met ${name.toLowerCase()}`,
+    skip: 'Sla deze keer over', rest: 'Rust op deze dag', reset: 'Terug naar vast rooster',
+  },
+
   schema: {
-    title: 'Schema', thisWeek: 'Deze week', nextWeek: 'Volgende week', weekOf: (iso: ISODate) => `Week van ${fromISO(iso).getDate()} ${months[fromISO(iso).getMonth()]}`, previous: 'Vorige week', following: 'Volgende week', rest: 'Rust', done: 'Gedaan', today: 'Vandaag',
+    title: 'Schema', fromToday: 'Vanaf vandaag', range: (from: ISODate, to: ISODate) => `${dayMonth(from)} tot en met ${dayMonth(to)}`, previous: 'Vorige week', following: 'Volgende week', rest: 'Rust', done: 'Gedaan', today: 'Vandaag',
     volume: 'Sets per week', volumeHint: 'Volgens je schema. Doel: 10 tot 20 per spiergroep.', volumeLow: (names: string) => `Weinig sets voor ${names}. Een extra oefening of sportdag helpt.`, volumeHigh: (names: string) => `Veel sets voor ${names}. Minder is hier waarschijnlijk genoeg.`,
     status: { 'veel-te-laag': 'weinig', laag: 'iets laag', goed: 'goed', hoog: 'iets hoog', 'veel-te-hoog': 'veel' },
-    move: 'Verschuif naar', first: 'Doe deze eerst', trainNow: 'Start deze training', add: 'Oefening toevoegen', addTitle: 'Kies een oefening', shortage: 'Minder dan gekozen', edit: 'Aanpassen', editDone: 'Klaar met aanpassen',
+    first: 'Doe deze eerst', trainNow: 'Start deze training', add: 'Oefening toevoegen', addTitle: 'Kies een oefening', shortage: 'Minder dan gekozen', edit: 'Aanpassen', editDone: 'Klaar met aanpassen',
     restDay: 'Rustdag', restText: 'Geen training gepland.', planHere: 'Verplaats een training hierheen', past: 'Geen training gedaan.',
     blockTitle: '6 weken met deze hoofdoefeningen', blockText: 'Kies nieuwe hoofdoefeningen of houd deze nog 6 weken.', blockRenew: 'Vernieuw', blockKeep: 'Houd deze',
     lastExercise: 'Een training heeft minstens 1 oefening nodig.', noneLeft: 'Alles wat kan zit al in deze training.', tooLong: (min: number, max: number) => `Ongeveer ${min} minuten. Dat is langer dan je maximum van ${max}.`,

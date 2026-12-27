@@ -1,11 +1,15 @@
 import { useMemo, useState } from 'react'
 import { PRESETS, type PresetId } from '../data/equipment.ts'
 import { measureLongest, previewProgram, syncDayMuscles } from '../data/defaults.ts'
-import { allMuscles, DURATIONS, maxCount, suggestFit, type FitSuggestion } from '../engine/duration.ts'
+import { allMuscles, DURATIONS, MAX_COUNT, suggestFit, type FitSuggestion } from '../engine/duration.ts'
+import { weekdayOf } from '../engine/dates.ts'
+import { MAX_REPS } from '../engine/progression.ts'
+import { fromToday, spreadDays, swapWeekdays } from '../engine/schedule.ts'
 import { EQUIPMENT, MUSCLES, type Equipment, type ExercisePrefs, type Experience, type Muscle, type MuscleGoal, type Profile, type Program, type Weekday } from '../engine/types.ts'
 import { t } from '../i18n/nl.ts'
 import { bestView, BodyMap } from '../ui/BodyMap.tsx'
-import { Button, Segmented, Stepper } from '../ui/controls.tsx'
+import { Button, Segmented, Sheet, Stepper } from '../ui/controls.tsx'
+import { useToday } from '../ui/device.ts'
 import { GearIcon, Icon } from '../ui/icons.tsx'
 
 const WEEK: Weekday[] = [0, 1, 2, 3, 4, 5, 6]
@@ -23,11 +27,9 @@ function Choice({ selected, onClick, title, hint }: { selected: boolean; onClick
 }
 
 export function DaysStep({ profile, onChange }: StepProps) {
-  const [full, setFull] = useState(false)
   const days = profile.trainingDays
   const toggle = (d: Weekday) => {
-    if (days.includes(d)) { setFull(false); onChange({ trainingDays: days.filter((x) => x !== d) }) }
-    else if (days.length >= 6) setFull(true)
+    if (days.includes(d)) onChange({ trainingDays: days.filter((x) => x !== d) })
     else onChange({ trainingDays: [...days, d].sort((a, b) => a - b) })
   }
   return (
@@ -43,57 +45,82 @@ export function DaysStep({ profile, onChange }: StepProps) {
           )
         })}
       </div>
-      <p className="label mt-4" role="status">{full ? t.onboarding.daysMax : days.length === 0 ? t.onboarding.daysNone : t.onboarding.daysCount(days.length)}</p>
+      <p className="label mt-4" role="status">{days.length === 0 ? t.onboarding.daysNone : t.onboarding.daysCount(days.length)}</p>
     </div>
   )
 }
 
-/** Alle zeven dagen; een dag met spiergroepen is een sportdag. */
+/** Hoe vaak per week, en per training de spiergroepen en de dag. De eerste training is vandaag. */
 export function WeekStep({ profile, onChange }: StepProps) {
+  const today = useToday()
   const chosen = profile.dayMuscles ?? {}
-  const [open, setOpen] = useState<Weekday | null>(profile.trainingDays[0] ?? 0)
-  const [full, setFull] = useState(false)
+  const days = fromToday(profile.trainingDays, today)
+  const [open, setOpen] = useState<Weekday | null>(days[0] ?? null)
+  const [moving, setMoving] = useState<Weekday | null>(null)
   const s = t.onboarding
-  const set = (d: Weekday, muscles: Muscle[]) => {
-    const next = { ...chosen, [d]: muscles }
-    const days = WEEK.filter((x) => next[x]?.length)
-    setFull(days.length > 6)
-    if (days.length <= 6) onChange({ dayMuscles: Object.fromEntries(days.map((x) => [x, next[x]!])), trainingDays: days })
+  const apply = (next: Weekday[], muscles = chosen) => onChange({ trainingDays: next, dayMuscles: Object.fromEntries(next.map((d) => [d, muscles[d] ?? []])) })
+  const setCount = (n: number) => {
+    // Ingevulde trainingen blijven staan; lege worden opnieuw verdeeld.
+    const next = spreadDays(n, today, days.filter((d) => chosen[d]?.length))
+    apply(next)
+    if (open === null || !next.includes(open)) setOpen(fromToday(next, today).find((d) => !chosen[d]?.length) ?? null)
   }
-  const unused = MUSCLES.filter((m) => !WEEK.some((d) => chosen[d]?.includes(m)))
+  const move = (from: Weekday, to: Weekday) => {
+    const next = swapWeekdays(profile, from, to)
+    onChange({ trainingDays: next.trainingDays, dayMuscles: next.dayMuscles })
+    setOpen(to)
+    setMoving(null)
+  }
+  const unused = MUSCLES.filter((m) => !days.some((d) => chosen[d]?.includes(m)))
+  const first = weekdayOf(today)
   return (
     <div>
-      <ul className="flex flex-col gap-1.5">
-        {WEEK.map((d) => {
+      <h2 className="title mb-3 text-[19px]">{s.timesPerWeek}</h2>
+      <Segmented label={s.timesPerWeek} value={days.length || null} onChange={setCount} options={[1, 2, 3, 4, 5, 6, 7].map((n) => ({ value: n, label: String(n) }))} />
+      <ul className="mt-5 flex flex-col gap-1.5">
+        {days.map((d, i) => {
           const muscles = chosen[d] ?? []
           const expanded = open === d
           return (
             <li key={d} className="rounded-[18px] bg-surface">
-              <button type="button" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : d)} className="press flex min-h-[68px] w-full items-center gap-4 px-4 py-2 text-left">
+              <button type="button" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : d)} className="press flex min-h-[76px] w-full items-center gap-4 px-4 py-2 text-left">
                 <span className="min-w-0 flex-1">
-                  <span className={`title block text-[20px] ${muscles.length || expanded ? '' : 'text-muted'}`}>{t.weekday(d)}</span>
-                  <span className="mt-0.5 block text-[14px] text-muted">{muscles.length === 0 ? t.schema.rest : t.muscleList(MUSCLES.filter((m) => muscles.includes(m)))}</span>
+                  <span className="title block text-[20px]">{t.weekday(d)}</span>
+                  <span className="mt-0.5 block text-[14px] text-muted">{s.trainingNumber(i + 1)}{d === first && `, ${t.schema.today.toLowerCase()}`}</span>
+                  <span className={`mt-0.5 block text-[14px] ${muscles.length === 0 ? 'font-[650]' : 'text-muted'}`}>{muscles.length === 0 ? s.musclesEmpty : t.muscleList(MUSCLES.filter((m) => muscles.includes(m)))}</span>
                 </span>
-                {muscles.length > 0 ? <BodyMap primary={muscles} className="h-[60px] shrink-0" label="" /> : !expanded && <Icon name="plus" className="shrink-0 text-muted" />}
+                {muscles.length > 0 && <BodyMap primary={muscles} className="h-[60px] shrink-0" label="" />}
               </button>
               {expanded && (
-                <div role="group" aria-label={t.weekday(d)} className="grid grid-cols-2 gap-1.5 px-3 pb-3">
-                  {MUSCLES.map((m) => {
-                    const on = muscles.includes(m)
-                    return (
-                      <button key={m} type="button" aria-pressed={on} onClick={() => set(d, on ? muscles.filter((x) => x !== m) : [...muscles, m])}
-                        className={`press flex min-h-[52px] items-center justify-between gap-1 rounded-[var(--radius-control)] px-3 text-left text-[15px] font-[650] last:col-span-2 ${on ? 'bg-ink text-bg' : 'bg-raised text-ink'}`}>
-                        {t.muscle(m)}{on && <Icon name="check" size={18} className="shrink-0" />}
-                      </button>
-                    )
-                  })}
+                <div className="px-3 pb-3">
+                  <div role="group" aria-label={t.weekday(d)} className="grid grid-cols-2 gap-1.5">
+                    {MUSCLES.map((m) => {
+                      const on = muscles.includes(m)
+                      return (
+                        <button key={m} type="button" aria-pressed={on} onClick={() => apply(profile.trainingDays, { ...chosen, [d]: on ? muscles.filter((x) => x !== m) : [...muscles, m] })}
+                          className={`press flex min-h-[52px] items-center justify-between gap-1 rounded-[var(--radius-control)] px-3 text-left text-[15px] font-[650] last:col-span-2 ${on ? 'bg-ink text-bg' : 'bg-raised text-ink'}`}>
+                          {t.muscle(m)}{on && <Icon name="check" size={18} className="shrink-0" />}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <Button variant="quiet" icon="swap" className="mt-1.5 w-full" onClick={() => setMoving(d)}>{s.otherDay}</Button>
                 </div>
               )}
             </li>
           )
         })}
       </ul>
-      <p className="label mt-4" role="status">{full ? s.daysMax : profile.trainingDays.length > 0 && unused.length > 0 ? s.musclesUnused(unused) : ''}</p>
+      <p className="label mt-4" role="status">{days.length > 0 && days.every((d) => chosen[d]?.length) && unused.length > 0 ? s.musclesUnused(unused) : ''}</p>
+      {moving !== null && (
+        <Sheet title={s.otherDay} onClose={() => setMoving(null)}>
+          <div className="flex flex-col gap-2">
+            {fromToday(WEEK, today).filter((d) => d !== moving).map((d) => (
+              <Button key={d} className="!justify-between min-h-14" onClick={() => move(moving, d)}><span>{t.weekday(d)}</span><span className="text-muted">{profile.trainingDays.includes(d) ? t.move.swaps(s.trainingNumber(days.indexOf(d) + 1)) : t.move.free}</span></Button>
+            ))}
+          </div>
+        </Sheet>
+      )}
     </div>
   )
 }
@@ -196,11 +223,11 @@ export function CountsStep({ profile, prefs = [], onChange }: StepProps & { pref
               </button>
               {expanded && (
                 <div className="px-4 pb-3">
-                  <div className="flex min-h-14 items-center justify-between"><span>{s.exercisesLabel}</span><Stepper label={`${name}, ${s.exercisesLabel}`} value={profile.perMuscle[m]} min={1} max={maxCount(m)} onChange={(n) => onChange({ perMuscle: { ...profile.perMuscle, [m]: n } })} /></div>
-                  <div className="flex min-h-14 items-center justify-between"><span>{s.setsLabel}</span><Stepper label={`${name}, ${s.setsLabel}`} value={goal.sets} min={1} max={8} onChange={(sets) => setGoal({ sets })} /></div>
-                  <div className="flex min-h-14 items-center justify-between"><span>{s.repsLabel}</span><Stepper label={`${name}, ${s.repsLabel}`} value={goal.repMax ?? 10} min={1} max={50} format={() => reps ?? s.repsMixed} onChange={(n) => setGoal({ repMin: n, repMax: n })} /></div>
+                  <div className="flex min-h-14 items-center justify-between"><span>{s.exercisesLabel}</span><Stepper label={`${name}, ${s.exercisesLabel}`} value={profile.perMuscle[m]} min={1} typed max={MAX_COUNT} onChange={(n) => onChange({ perMuscle: { ...profile.perMuscle, [m]: n } })} /></div>
+                  <div className="flex min-h-14 items-center justify-between"><span>{s.setsLabel}</span><Stepper label={`${name}, ${s.setsLabel}`} typed value={goal.sets} min={1} max={20} onChange={(sets) => setGoal({ sets })} /></div>
+                  <div className="flex min-h-14 items-center justify-between"><span>{s.repsLabel}</span><Stepper label={`${name}, ${s.repsLabel}`} typed value={goal.repMax ?? 10} min={1} max={MAX_REPS} format={() => reps ?? s.repsMixed} onChange={(n) => setGoal({ repMin: n, repMax: n })} /></div>
                   {m === 'buik' && <p className="label mt-1">{s.timeHint}</p>}
-                  {muscles.length > 1 && <Button className="mt-2 w-full" onClick={() => onChange({ perMuscle: Object.fromEntries(MUSCLES.map((x) => [x, Math.min(maxCount(x), profile.perMuscle[m])])) as Profile['perMuscle'], goals: Object.fromEntries(MUSCLES.map((x) => [x, goal])) })}>{s.forAll}</Button>}
+                  {muscles.length > 1 && <Button className="mt-2 w-full" onClick={() => onChange({ perMuscle: allMuscles(profile.perMuscle[m]), goals: Object.fromEntries(MUSCLES.map((x) => [x, goal])) })}>{s.forAll}</Button>}
                 </div>
               )}
             </li>

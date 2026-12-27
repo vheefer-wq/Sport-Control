@@ -1,4 +1,4 @@
-import { maxCount } from '../engine/duration.ts'
+import { MAX_COUNT } from '../engine/duration.ts'
 import { groupOf, LEG_PARTS, type BodyPart, type Muscle, type MuscleGoal, type Profile, type Program, type Session, type Weekday } from '../engine/types.ts'
 
 /** Stappen tussen versies van de opslag, gedeeld door de database en back-ups. */
@@ -31,7 +31,7 @@ export function mergeProfile(p: ProfileV3): Profile {
   const goals: Profile['goals'] = {}
   for (const m of OLD_MUSCLES) { const goal = p.goals[m]; if (goal) goals[groupOf(m)] ??= goal }
   return {
-    ...p, goals, perMuscle: { ...rest, benen: Math.min(maxCount('benen'), busiest) } as Profile['perMuscle'],
+    ...p, goals, perMuscle: { ...rest, benen: Math.min(MAX_COUNT, busiest) } as Profile['perMuscle'],
     dayMuscles: p.dayMuscles && Object.fromEntries(Object.entries(p.dayMuscles).map(([d, list]) => [d, merge(list)])),
   }
 }

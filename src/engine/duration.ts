@@ -33,8 +33,8 @@ export const allMuscles = (n: number): Record<Muscle, number> =>
 
 /** Benen zijn meer spieren dan de rest en krijgen er standaard meer. */
 export const defaultCounts = (n: number): Record<Muscle, number> => ({ ...allMuscles(n), benen: n === 1 ? 2 : 4 })
-/** Meer dan dit is in één training niet zinvol. */
-export const maxCount = (m: Muscle): number => (m === 'benen' ? 8 : 4)
+/** Meest aantal oefeningen per spiergroep in één training. */
+export const MAX_COUNT = 10
 
 /** Duur van de langste training in een schema. */
 export const longestMinutes = (program: Program, minutesOf: (day: Program['days'][number]) => number): number =>

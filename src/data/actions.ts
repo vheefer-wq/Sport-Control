@@ -2,11 +2,11 @@ import { addDays, toISO } from '../engine/dates.ts'
 import { workoutMinutes } from '../engine/duration.ts'
 import { generateProgram, sortWorkout } from '../engine/generator.ts'
 import { advise, configFor } from '../engine/progression.ts'
-import { completeInQueue, hasFixedDays, moveFixedDay, moveTrainingDay, promoteInQueue } from '../engine/schedule.ts'
+import { completeInQueue, hasFixedDays, moveFixedDay, moveTrainingDay, promoteInQueue, skipFixedDay, swapProgramDays, swapWeekdays } from '../engine/schedule.ts'
 import { afterSet, dayOfSession, moveItem, nextOpen, recheckEntry } from '../engine/session.ts'
 import { newRecord, toExerciseSessions, type RecordKind } from '../engine/stats.ts'
 import { groupOf } from '../engine/types.ts'
-import type { Advice, ExercisePrefs, ISODate, PlannedExercise, Profile, Program, ProgramDay, Session, SessionEntry, SetLog } from '../engine/types.ts'
+import type { Advice, ExercisePrefs, ISODate, PlannedExercise, Profile, Program, ProgramDay, Session, SessionEntry, SetLog, Weekday } from '../engine/types.ts'
 import { loadFor } from '../engine/weights.ts'
 import { t } from '../i18n/nl.ts'
 import { EXERCISES, getExercise } from './exercises.ts'
@@ -68,6 +68,10 @@ export function createActions(repo: Repository, now: () => number = Date.now) {
     repo.transaction(async () => repo.saveProgram(change(await programOf())))
   const editDay = (dayId: string, change: (day: ProgramDay) => ProgramDay, edited = true): Promise<void> =>
     editProgram((p) => ({ ...p, edited: p.edited || edited, days: p.days.map((d) => (d.id === dayId ? change(d) : d)) }))
+
+  /** Verschuivingen van langer dan twee weken geleden doen niets meer. */
+  const editOverrides = (change: (program: Program) => Program['dayOverrides']): Promise<void> =>
+    editProgram((p) => ({ ...p, dayOverrides: Object.fromEntries(Object.entries(change(p)).filter(([date]) => date >= addDays(toISO(now()), -14))) }))
 
   return {
     adviceFor,
@@ -247,14 +251,20 @@ export function createActions(repo: Repository, now: () => number = Date.now) {
       ...d, exercises: sortWorkout([...d.exercises, { uid: `${dayId}:extra:${newId()}`, exerciseId, muscle: groupOf(getExercise(exerciseId).primary), role: 'aanvullend' }], getExercise),
     })),
     updatePrefs: (exerciseId: string, patch: Partial<Omit<ExercisePrefs, 'exerciseId'>>) => repo.transaction(() => repo.updatePrefs(exerciseId, patch)),
-    moveDay: async (from: ISODate, to: ISODate) => {
-      const { trainingDays } = await profileOf()
-      const oldest = addDays(toISO(now()), -14)
-      await editProgram((p) => {
-        const overrides = hasFixedDays(p.days) ? moveFixedDay(p.dayOverrides, p.days, from, to) : moveTrainingDay(p.dayOverrides, trainingDays, from, to)
-        return { ...p, dayOverrides: Object.fromEntries(Object.entries(overrides).filter(([date]) => date >= oldest)) }
-      })
-    },
+    /** Verschuift een training eenmalig. */
+    moveDay: (from: ISODate, to: ISODate) => repo.transaction(async () => {
+      const [{ trainingDays }, sessions] = [await profileOf(), await repo.listSessions()]
+      await editOverrides((p) => (hasFixedDays(p.days) ? moveFixedDay(p, sessions, from, to) : moveTrainingDay(p.dayOverrides, trainingDays, from, to)))
+    }),
+    /** Deze keer niet. In de doorlopende rij schuift de training door; bij een vaste dag vervalt hij eenmalig. */
+    skipDay: (date: ISODate) => editOverrides((p) => (hasFixedDays(p.days) ? skipFixedDay(p.dayOverrides, p.days, date) : { ...p.dayOverrides, [date]: false })),
+    /** Voortaan op een andere weekdag; staat daar al een training, dan wisselen ze. */
+    moveWeekday: (from: Weekday, to: Weekday) => repo.transaction(async () => {
+      await repo.saveProfile(swapWeekdays(await profileOf(), from, to))
+      await repo.saveProgram(swapProgramDays(await programOf(), from, to, toISO(now())))
+    }),
+    /** Haalt alle verschuivingen vanaf vandaag weg. */
+    resetMoves: () => editProgram((p) => ({ ...p, dayOverrides: Object.fromEntries(Object.entries(p.dayOverrides).filter(([date]) => date < toISO(now()))) })),
     promoteDay: (dayId: string) => editProgram((p) => ({ ...p, queue: promoteInQueue(p.queue, dayId) })),
     renewBlock: (renew: boolean) => repo.transaction(async () => {
       const program = await programOf()

@@ -12,7 +12,7 @@ import { addDays, DAY_MS, fromISO } from '../src/engine/dates.ts'
 import { allMuscles } from '../src/engine/duration.ts'
 import { canDo, clashes, generateProgram, proposeDayMuscles } from '../src/engine/generator.ts'
 import { advise, configFor } from '../src/engine/progression.ts'
-import { buildSchedule, moveFixedDay, openThisWeek } from '../src/engine/schedule.ts'
+import { buildSchedule, moveFixedDay, openTrainings, skipFixedDay, spreadDays, swapProgramDays, swapWeekdays } from '../src/engine/schedule.ts'
 import { MUSCLES, type Profile } from '../src/engine/types.ts'
 import { t } from '../src/i18n/nl.ts'
 import { NOW, profile, session } from './helpers.ts'
@@ -31,18 +31,24 @@ describe('zelf gekozen spiergroepen', () => {
       expect(day.exercises.every((e) => day.muscles.includes(e.muscle))).toBe(true)
     }
   })
+  it.each(Object.entries(PRESETS))('buik kan tot 10 verschillende oefeningen: %s', (_, equipment) => {
+    const day = make(own({ equipment, dayMuscles: { 0: ['buik'], 2: ['buik'], 4: ['buik'] }, perMuscle: { ...allMuscles(1), buik: 10 } })).days[0]!
+    expect(new Set(day.exercises.map((e) => e.exerciseId)).size).toBe(10)
+    expect(day.shortages).toEqual([])
+  })
   it('een spiergroep die terugkomt krijgt andere bewegingen voorop', () => {
     const chest = make(own({ perMuscle: allMuscles(1) })).days.map((d) => d.exercises.find((e) => e.muscle === 'borst')?.exerciseId)
     expect(chest[0]).toBeTruthy()
     expect(chest[2]).not.toBe(chest[0])
   })
   it('gebruikt alleen eigen apparaten, zonder dubbele beweging, en meldt tekorten', () => {
-    for (const equipment of Object.values(PRESETS)) for (const n of [1, 2, 3, 4]) {
+    for (const equipment of Object.values(PRESETS)) for (const n of [1, 2, 4, 10]) {
       const p = own({ equipment, perMuscle: allMuscles(n), dayMuscles: { 0: [...MUSCLES], 2: ['biceps'], 4: ['buik', 'benen'] } })
       for (const day of make(p).days) {
         const list = day.exercises.map((e) => getExercise(e.exerciseId))
         expect(list.every((e) => canDo(e, equipment))).toBe(true)
-        list.forEach((a, i) => list.slice(i + 1).forEach((b) => expect(clashes(a.pattern, b.pattern)).toBe(false)))
+        expect(new Set(list.map((e) => e.id)).size).toBe(list.length)
+        if (n === 1) list.forEach((a, i) => list.slice(i + 1).forEach((b) => expect(clashes(a.pattern, b.pattern)).toBe(false)))
         for (const m of day.muscles) {
           const short = day.shortages.find((s) => s.muscle === m)
           expect(day.exercises.filter((e) => e.muscle === m).length + (short ? short.wanted - short.found : 0)).toBe(n)
@@ -81,25 +87,76 @@ describe('vaste dagen', () => {
 
   it('een gemiste dag verschuift de andere dagen niet, maar blijft deze week open', () => {
     expect(row(program, [], addDays(MON, 1))).toEqual([null, null, 'eigen-2', null, 'eigen-4', null, null])
-    expect(openThisWeek(program, [], addDays(MON, 1))).toEqual([{ dayId: 'eigen-0', date: MON }])
-    expect(openThisWeek(program, [done(addDays(MON, 1), 'eigen-0')], addDays(MON, 2))).toEqual([])
-    expect(openThisWeek(program, [], addDays(MON, 7))).toEqual([])
+    expect(openTrainings(program, [], addDays(MON, 1))).toEqual([{ dayId: 'eigen-0', date: MON }])
+    expect(openTrainings(program, [done(addDays(MON, 1), 'eigen-0')], addDays(MON, 2))).toEqual([])
+    expect(openTrainings(program, [], addDays(MON, 6)).map((x) => x.dayId)).toEqual(['eigen-0', 'eigen-2', 'eigen-4'])
+    expect(openTrainings(program, [], addDays(MON, 7)).map((x) => x.dayId)).toEqual(['eigen-2', 'eigen-4'])
   })
   it('eerder gedaan in de week staat er niet nog een keer', () => {
     expect(row(program, [done(MON, 'eigen-4')], MON)).toEqual(['eigen-4', null, 'eigen-2', null, null, null, null])
-    expect(openThisWeek(program, [done(MON, 'eigen-4')], addDays(MON, 1))).toEqual([{ dayId: 'eigen-0', date: MON }])
+    expect(openTrainings(program, [done(MON, 'eigen-4')], addDays(MON, 1))).toEqual([{ dayId: 'eigen-0', date: MON }])
   })
-  it('verplaatsen geldt eenmalig en is terug te draaien', () => {
-    const moved = moveFixedDay({}, program.days, MON, addDays(MON, 1))
-    expect(row({ ...program, dayOverrides: moved }, [], MON)).toEqual([null, 'eigen-0', 'eigen-2', null, 'eigen-4', null, null])
-    expect(openThisWeek({ ...program, dayOverrides: moved }, [], MON)).toEqual([])
-    expect(moveFixedDay(moved, program.days, addDays(MON, 1), MON)).toEqual({})
+  const move = (from: number, to: number, base = program, sessions: ReturnType<typeof done>[] = []) => ({ ...base, dayOverrides: moveFixedDay(base, sessions, addDays(MON, from), addDays(MON, to)) })
+  it('verplaatsen naar een vrije dag geldt eenmalig en is terug te draaien', () => {
+    const moved = move(0, 1)
+    expect(row(moved, [], MON)).toEqual([null, 'eigen-0', 'eigen-2', null, 'eigen-4', null, null])
+    expect(openTrainings(moved, [], addDays(MON, 1))).toEqual([])
+    expect(move(1, 0, moved).dayOverrides).toEqual({})
+  })
+  it('een bezette dag schuift door tot de eerste vrije dag, vooruit en terug', () => {
+    expect(row(move(0, 2), [], MON)).toEqual([null, null, 'eigen-0', 'eigen-2', 'eigen-4', null, null])
+    expect(row(move(4, 0), [], MON)).toEqual(['eigen-4', 'eigen-0', 'eigen-2', null, null, null, null])
+    // Een gemiste training kan ook naar een bezette dag.
+    expect(row(move(0, 2), [], addDays(MON, 2))).toEqual([null, null, 'eigen-0', 'eigen-2', 'eigen-4', null, null])
+  })
+  it('zonder vrije dagen wisselen twee trainingen', () => {
+    const all = [0, 1, 2, 3, 4, 5, 6] as const
+    const full = make(own({ trainingDays: [...all], dayMuscles: Object.fromEntries(all.map((d) => [d, ['borst']])) }))
+    expect(buildSchedule(move(0, 1, full), [...all], [], MON, 7, MON).map((d) => d.dayId)).toEqual(['eigen-1', 'eigen-0', 'eigen-2', 'eigen-3', 'eigen-4', 'eigen-5', 'eigen-6'])
+  })
+  it('na verschuiven over de weekgrens blijft de volgende keer gewoon staan', () => {
+    const moved = move(4, 7)
+    const plan = (from: number, sessions: ReturnType<typeof done>[]) => buildSchedule(moved, days, sessions, addDays(MON, 7), 7, addDays(MON, from)).map((d) => d.dayId)
+    expect(plan(5, [])).toEqual(['eigen-4', 'eigen-0', 'eigen-2', null, 'eigen-4', null, null])
+    expect(plan(7, [done(addDays(MON, 7), 'eigen-4')])).toEqual(['eigen-4', 'eigen-0', 'eigen-2', null, 'eigen-4', null, null])
+  })
+  it('een late training telt voor de gemiste keer, een extra keer kost niets', () => {
+    const next = (sessions: ReturnType<typeof done>[]) => buildSchedule(program, days, sessions, addDays(MON, 7), 7, addDays(MON, 6)).map((d) => d.dayId)
+    expect(next([done(addDays(MON, 5), 'eigen-0')])[0]).toBe('eigen-0')
+    expect(next([done(MON, 'eigen-0'), done(addDays(MON, 2), 'eigen-0')])[0]).toBe('eigen-0')
+    // Twee dagen eerder dan gepland is wel die training.
+    expect(next([done(MON, 'eigen-0'), done(addDays(MON, 5), 'eigen-0')])[0]).toBe(null)
+  })
+  it('overslaan laat alleen deze keer vervallen', () => {
+    const skipped = { ...program, dayOverrides: skipFixedDay({}, program.days, MON) }
+    expect(row(skipped, [], MON)).toEqual([null, null, 'eigen-2', null, 'eigen-4', null, null])
+    expect(openTrainings(skipped, [], addDays(MON, 1))).toEqual([])
+    expect(buildSchedule(skipped, days, [], addDays(MON, 7), 1, MON)[0]!.dayId).toBe('eigen-0')
+  })
+  it('voortaan op een andere dag: keuzes, oefeningen en rooster wisselen samen', () => {
+    const p = swapWeekdays(own(), 0, 2)
+    expect(p.dayMuscles).toEqual({ 0: ['benen', 'buik'], 2: ['borst', 'triceps'], 4: ['borst', 'rug'] })
+    expect(swapWeekdays(own(), 0, 1).trainingDays).toEqual([1, 2, 4])
+    const next = swapProgramDays({ ...program, dayOverrides: { [MON]: false, [addDays(MON, 4)]: false } }, 0, 2, addDays(MON, 1))
+    expect(next.dayOverrides).toEqual({ [MON]: false })
+    expect(next.days.map((d) => d.id)).toEqual(['eigen-0', 'eigen-2', 'eigen-4'])
+    expect(next.days[1]!.exercises).toEqual(program.days[0]!.exercises)
+    expect(next.queue).toEqual(next.days.map((d) => d.id))
+    expect(openTrainings(next, [], addDays(MON, 2))).toEqual([])
+  })
+  it('trainingen verdelen begint vandaag', () => {
+    const wed = addDays(MON, 2)
+    expect(spreadDays(1, wed)).toEqual([2])
+    expect(spreadDays(3, wed)).toEqual([2, 4, 6])
+    expect(spreadDays(7, wed)).toEqual([0, 1, 2, 3, 4, 5, 6])
+    expect(spreadDays(3, wed, [3])).toEqual([2, 3, 4])
+    for (let n = 1; n <= 7; n++) expect(new Set(spreadDays(n, wed, [0, 5])).size).toBe(n)
   })
   it('een net toegevoegde dag telt niet als gemist', () => {
     const wed = addDays(MON, 2)
     const changed = make(own({ dayMuscles: { 0: ['rug'], 2: ['benen', 'buik'], 4: ['borst', 'rug'] } }), program, wed)
-    expect(openThisWeek(changed, [], wed)).toEqual([])
-    expect(openThisWeek(make(own(), program, wed), [], wed)).toEqual([{ dayId: 'eigen-0', date: MON }])
+    expect(openTrainings(changed, [], wed)).toEqual([])
+    expect(openTrainings(make(own(), program, wed), [], wed)).toEqual([{ dayId: 'eigen-0', date: MON }])
   })
   it('wisselen van indeling neemt verschoven dagen niet mee', () => {
     expect(make(own({ dayMuscles: null }), { ...program, dayOverrides: { [MON]: false } }).dayOverrides).toEqual({})

@@ -4,22 +4,24 @@ import { getExercise } from '../data/exercises.ts'
 import { actions, useAdvices, useAppData } from '../data/hooks.ts'
 import { daysBetween, weekdayOf } from '../engine/dates.ts'
 import { configFor } from '../engine/progression.ts'
-import { buildSchedule, openThisWeek } from '../engine/schedule.ts'
+import { buildSchedule, openTrainings } from '../engine/schedule.ts'
 import { dayOfSession } from '../engine/session.ts'
 import type { BodyPart } from '../engine/types.ts'
 import { t } from '../i18n/nl.ts'
 import { BodyMap } from '../ui/BodyMap.tsx'
-import { Button } from '../ui/controls.tsx'
+import { Button, IconButton } from '../ui/controls.tsx'
 import { unlockAudio, useToday } from '../ui/device.ts'
 import { FitTitle } from '../ui/FitTitle.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { go } from '../ui/router.ts'
 import { ExerciseRow } from './exerciseParts.tsx'
 import { ExerciseSheet } from './ExerciseSheet.tsx'
+import { MoveSheet } from './MoveSheet.tsx'
 
 export function Today() {
   const { profile, program, prefs, sessions, active } = useAppData()
   const [open, setOpen] = useState<string | null>(null)
+  const [moving, setMoving] = useState<{ date: string; dayId: string } | null>(null)
   const today = useToday()
   const plan = buildSchedule(program, profile.trainingDays, sessions, today, 28, today)
   const doneToday = plan[0]?.status === 'gedaan' ? sessions.find((s) => s.id === plan[0]!.sessionId) : undefined
@@ -37,7 +39,7 @@ export function Today() {
   const primary = [...new Set(items.map((i) => getExercise(i.id).primary))] as BodyPart[]
   const secondary = [...new Set(items.flatMap((i) => getExercise(i.id).secondary))].filter((m) => !primary.includes(m))
 
-  const missed = active ? [] : openThisWeek(program, sessions, today)
+  const missed = active ? [] : openTrainings(program, sessions, today)
 
   const start = async (dayId = day.id) => {
     unlockAudio()
@@ -67,7 +69,12 @@ export function Today() {
               {doneToday && <Button size="lg" onClick={() => go(`resultaat/${doneToday.id}`)}>{t.today.viewResult}</Button>}
               <Button size={doneToday ? 'md' : 'lg'} variant={doneToday ? 'quiet' : 'secondary'} onClick={() => void start()}>{t.today.trainAnyway}</Button>
             </div>
-          ) : <Button variant="primary" size="lg" onClick={() => void start()}>{active ? t.today.resume : t.today.start}</Button>}
+          ) : (
+            <>
+              <Button variant="primary" size="lg" onClick={() => void start()}>{active ? t.today.resume : t.today.start}</Button>
+              {!active && <Button variant="quiet" icon="swap" className="mt-1 w-full" onClick={() => setMoving({ date: today, dayId: day.id })}>{t.move.button}</Button>}
+            </>
+          )}
         </div>
       </section>
 
@@ -78,9 +85,9 @@ export function Today() {
             {missed.map((m) => {
               const name = t.dayName(program.days.find((d) => d.id === m.dayId)!)
               return (
-                <li key={m.dayId} className="flex min-h-[64px] items-center justify-between gap-4">
+                <li key={m.date} className="flex min-h-[64px] items-center justify-between gap-4">
                   <span className="min-w-0"><span className="block font-[680]">{name}</span><span className="label">{t.weekday(weekdayOf(m.date))}</span></span>
-                  <Button className="shrink-0" aria-label={t.today.openLabel(name)} onClick={() => void start(m.dayId)}>{t.today.openStart}</Button>
+                  <span className="flex shrink-0 gap-1"><IconButton icon="swap" label={t.move.title(name)} onClick={() => setMoving(m)} /><Button aria-label={t.today.openLabel(name)} onClick={() => void start(m.dayId)}>{t.today.openStart}</Button></span>
                 </li>
               )
             })}
@@ -103,6 +110,7 @@ export function Today() {
           })}
         </ul>
       </section>
+      {moving && <MoveSheet {...moving} onClose={() => setMoving(null)} />}
       {open && (() => {
         const item = items.find((i) => i.uid === open)
         return item && <ExerciseSheet exerciseId={item.id} dayId={active ? undefined : day.id} plannedUid={active ? undefined : item.uid} inWorkout={items.map((i) => i.id)} onClose={() => setOpen(null)} />

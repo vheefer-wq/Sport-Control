@@ -211,6 +211,12 @@ export const EXERCISES: Exercise[] = [
   ex('zijplank', 'Zijplank', 'buik', ['schouders'], [], 'rotatie', I, 'lichaam', { metric: 'seconden', range: [20, 45], tier: 2, perSide: true, photo: 'Side_Bridge' }, 'Elleboog onder je schouder.', 'Heupen hoog.', 'Lichaam in één rechte lijn.'),
   ex('russian-twist', 'Russian twist', 'buik', [], [], 'rotatie', I, 'lichaam', { range: [10, 20], tier: 3, perSide: true, photo: 'Russian_Twist' }, 'Romp licht achterover, rug recht.', 'Draai vanuit je romp.', 'Rustig, zonder zwaai.'),
   ex('pallof-press', 'Pallof press', 'buik', ['schouders'], ['kabelstation'], 'rotatie', I, 'kabel', { tier: 1, perSide: true, photo: 'Pallof_Press' }, 'Sta zijwaarts van de kabel.', 'Druk recht naar voren.', 'Laat je romp niet meedraaien.'),
+  ex('sit-up', 'Sit-up', 'buik', [], [], 'crunch', I, 'lichaam', { range: [10, 20], tier: 3, photo: 'Sit-Up' }, 'Voeten plat op de grond.', 'Rol wervel voor wervel omhoog.', 'Trek niet aan je nek.'),
+  ex('toe-touch', 'Toe touch', 'buik', [], [], 'crunch', I, 'lichaam', { range: [10, 20], tier: 3, photo: 'Toe_Touchers' }, 'Benen recht omhoog.', 'Reik naar je tenen.', 'Onderrug op de grond.'),
+  ex('jackknife', 'Jackknife', 'buik', [], [], 'beenheffen', I, 'lichaam', { range: [8, 15], tier: 3, level: 2, photo: 'Jackknife_Sit-Up' }, 'Armen en benen gestrekt.', 'Breng handen en voeten bij elkaar.', 'Zak langzaam terug.'),
+  ex('liggend-beenheffen', 'Liggend beenheffen', 'buik', [], [BANK], 'beenheffen', I, 'lichaam', { range: [10, 20], tier: 3, photo: 'Flat_Bench_Lying_Leg_Raise' }, 'Houd de bank vast.', 'Onderrug tegen de bank.', 'Laat je benen langzaam zakken.'),
+  ex('fietscrunch', 'Fietscrunch', 'buik', [], [], 'rotatie', I, 'lichaam', { range: [10, 20], tier: 3, perSide: true, photo: 'Air_Bike' }, 'Elleboog naar de andere knie.', 'Strek het vrije been.', 'Rustig, zonder zwaai.'),
+  ex('mountain-climber', 'Mountain climber', 'buik', ['schouders'], [], 'plank', I, 'lichaam', { range: [10, 30], tier: 3, perSide: true, photo: 'Mountain_Climbers' }, 'Handen onder je schouders.', 'Knie naar je borst.', 'Heupen laag.'),
 ]
 
 const BY_ID = new Map(EXERCISES.map((e) => [e.id, e]))

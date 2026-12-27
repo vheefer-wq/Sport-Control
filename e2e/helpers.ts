@@ -1,14 +1,15 @@
 import { expect, type Page } from '@playwright/test'
 import type { Backup } from '../src/data/repo.ts'
 
-/** Eén dag met drie spiergroepen, verder de standaardkeuzes; geeft het aantal tikken terug. */
+/** Eén training per week, vandaag, met drie spiergroepen, verder de standaardkeuzes; geeft het aantal tikken terug. */
 export async function onboard(page: Page): Promise<number> {
   await page.goto('/')
   let taps = 0
   const tap = async (name: string) => { await page.getByRole('button', { name, exact: true }).click(); taps++ }
   await tap('Begrepen, begin')
-  await expect(page.getByRole('heading', { name: 'Wat train je per dag?' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Hoe ziet je week eruit?' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Volgende', exact: true })).toBeDisabled()
+  await page.getByRole('radio', { name: '1', exact: true }).click(); taps++
   for (const muscle of ['Borst', 'Rug', 'Benen']) await tap(muscle)
   await tap('Volgende')
   for (const title of ['Hoeveel doe je?', 'Waar train je?']) {

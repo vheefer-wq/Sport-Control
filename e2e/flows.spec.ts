@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs'
 import { chooseWeight, importBackup, mainButton, onboard, startWorkout } from './helpers.ts'
 import { eightWeeks, standstill } from './seed.ts'
 
-test('onboarding met standaardkeuzes in hooguit 8 tikken', async ({ page }) => {
-  expect(await onboard(page)).toBeLessThanOrEqual(8)
+test('onboarding met standaardkeuzes in hooguit 9 tikken', async ({ page }) => {
+  expect(await onboard(page)).toBeLessThanOrEqual(9)
 })
 
 test('set volgens plan is één tik, een stap anders hooguit drie', async ({ page }) => {
@@ -126,11 +126,15 @@ test('vragen in volgorde: spiergroepen, oefeningen, sets, herhalingen en gewicht
   const pick = async (name: string, muscles: string[]) => {
     const group = page.getByRole('group', { name })
     if (!(await group.isVisible())) await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
-    await expect(group.getByRole('button', { pressed: true })).toHaveCount(0)
     for (const m of muscles) await group.getByRole('button', { name: m }).click()
   }
+  await page.getByRole('radio', { name: '2', exact: true }).click()
   await pick(names[day]!, ['Borst', 'Triceps'])
-  await pick(names[(day + 2) % 7]!, ['Rug'])
+  // De tweede training naar een andere dag.
+  await pick(names[(day + 3) % 7]!, ['Rug'])
+  await page.getByRole('button', { name: 'Andere dag' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: new RegExp(`^${names[(day + 2) % 7]!}`) }).click()
+  await expect(page.getByRole('button', { name: new RegExp(`^${names[(day + 2) % 7]!}.*Rug`) })).toBeVisible()
   await next()
   // Borst: 2 oefeningen, 4 sets van 8. Triceps: 1 oefening, 3 sets van 12.
   const set = async (muscle: string, what: string, from: number, to: number) => {
@@ -138,7 +142,14 @@ test('vragen in volgorde: spiergroepen, oefeningen, sets, herhalingen en gewicht
   }
   await set('Borst', 'Oefeningen', 3, 2)
   await set('Borst', 'Sets', 3, 4)
-  await set('Borst', 'Herhalingen', 10, 8)
+  // Herhalingen zijn vrij in te typen.
+  await page.getByRole('button', { name: /^Borst, Herhalingen: 10/ }).click()
+  for (const d of '250') await page.getByRole('dialog').getByRole('button', { name: d, exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Opslaan' }).click()
+  await expect(page.getByText('2 oefeningen, 4 x 250')).toBeVisible()
+  await page.getByRole('button', { name: /^Borst, Herhalingen: 250/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '8', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Opslaan' }).click()
   await page.getByRole('button', { name: /^Triceps/ }).click()
   await set('Triceps', 'Oefeningen', 3, 1)
   await set('Triceps', 'Herhalingen', 10, 12)
@@ -233,15 +244,38 @@ test('exporteren, wissen en importeren geeft dezelfde data', async ({ page }) =>
   expect((await save()).data).toEqual(before.data)
 })
 
+test('rooster: begint vandaag, verschuiven is twee tikken, elke week kan ook', async ({ page }) => {
+  await onboard(page)
+  const main = page.getByRole('main')
+  // Vandaag kan niet: naar morgen.
+  await page.getByRole('button', { name: 'Verschuif', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /^Morgen/ }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Rust' })).toBeVisible()
+  await expect(page.getByText('Morgen: Borst, rug en benen')).toBeVisible()
+  await page.goto('/#/schema')
+  const rows = main.getByRole('listitem')
+  const names = ['Zondag', 'Maandag', 'Dinsdag', 'Woensdag', 'Donderdag', 'Vrijdag', 'Zaterdag']
+  const day = await page.evaluate(() => new Date().getDay())
+  await expect(rows.nth(0).getByRole('button', { name: new RegExp(`^${names[day]!}.*Rust`) })).toBeVisible()
+  await expect(rows.nth(1).getByRole('button', { name: /Borst, rug en benen$/ }).first()).toBeVisible()
+  await page.getByRole('button', { name: 'Terug naar vast rooster' }).click()
+  await expect(rows.nth(0).getByRole('button', { name: /Borst, rug en benen$/ }).first()).toBeVisible()
+  // Voortaan op een andere weekdag.
+  await rows.nth(0).getByRole('button', { name: /^Verschuif/ }).click()
+  await page.getByRole('radio', { name: 'Elke week' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: new RegExp(`^${names[(day + 3) % 7]!}`) }).click()
+  await expect(rows.nth(3).getByRole('button', { name: /Borst, rug en benen$/ }).first()).toBeVisible()
+  await page.getByRole('button', { name: 'Volgende week' }).click()
+  await expect(rows.nth(3).getByRole('button', { name: /Borst, rug en benen$/ }).first()).toBeVisible()
+})
+
 test('schema: dag verschuiven en oefening voor altijd vervangen', async ({ page }) => {
   await onboard(page)
   await page.goto('/#/schema')
-  await page.getByRole('button', { name: 'Volgende week' }).click()
-  await page.getByRole('button', { name: /^Maandag .*Borst, rug/ }).click()
-  await page.getByRole('button', { name: 'Verschuif naar' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: /^Dinsdag/ }).last().click()
+  await page.getByRole('main').getByRole('listitem').first().getByRole('button').first().click()
+  await page.getByRole('button', { name: 'Verschuif', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /^Morgen/ }).click()
   await expect(page.getByRole('heading', { level: 1, name: /Borst, rug/ })).toBeVisible()
-  await expect(page.getByText(/^Dinsdag \d/)).toBeVisible()
   const first = page.getByRole('main').getByRole('listitem').first()
   const old = await first.locator('.title').innerText()
   await first.getByRole('button').click()

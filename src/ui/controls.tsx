@@ -54,15 +54,21 @@ export function RepeatButton({ onStep, disabled, ...rest }: Omit<ButtonHTMLAttri
   )
 }
 
-export function Stepper({ value, onChange, min, max, step = 1, label, format = String, disabled }: {
+export function Stepper({ value, onChange, min, max, step = 1, label, format = String, disabled, typed }: {
   value: number; onChange: (v: number) => void; min: number; max: number; step?: number; label: string; format?: (v: number) => string; disabled?: boolean
+  /** Tik op het getal om het in te typen. */
+  typed?: boolean
 }) {
+  const [typing, setTyping] = useState(false)
   const button = 'press grid size-12 place-items-center rounded-full bg-raised disabled:opacity-25'
   return (
     <div className="flex items-center gap-1" role="group" aria-label={label}>
       <RepeatButton className={button} aria-label={t.workout.lower(label)} disabled={disabled || value <= min} onStep={() => onChange(Math.max(min, value - step))}><Icon name="minus" size={20} /></RepeatButton>
-      <span className="title min-w-[74px] text-center text-[20px]" aria-live="polite">{format(value)}</span>
+      {typed
+        ? <button type="button" onClick={() => setTyping(true)} aria-label={t.workout.edit(label, format(value))} className="press title min-h-12 min-w-[74px] rounded-[var(--radius-control)] text-center text-[20px] underline decoration-muted decoration-2 underline-offset-[6px]">{format(value)}</button>
+        : <span className="title min-w-[74px] text-center text-[20px]" aria-live="polite">{format(value)}</span>}
       <RepeatButton className={button} aria-label={t.workout.raise(label)} disabled={disabled || value >= max} onStep={() => onChange(Math.min(max, value + step))}><Icon name="plus" size={20} /></RepeatButton>
+      {typing && <Numpad title={label} unit="" initial={value} decimals={false} min={min} max={max} onClose={() => setTyping(false)} onSubmit={(v) => { onChange(v); setTyping(false) }} />}
     </div>
   )
 }

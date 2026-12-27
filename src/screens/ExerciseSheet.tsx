@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { getExercise } from '../data/exercises.ts'
 import { actions, useAppData } from '../data/hooks.ts'
-import { configFor, repStep } from '../engine/progression.ts'
+import { configFor, MAX_REPS, repStep } from '../engine/progression.ts'
 import type { ExerciseConfig } from '../engine/types.ts'
 import { t } from '../i18n/nl.ts'
 import { BodyMap } from '../ui/BodyMap.tsx'
@@ -54,12 +54,12 @@ export function ExerciseSheet({ exerciseId, inWorkout, dayId, plannedUid, onClos
       <h3 className="title mt-7 mb-1 text-[18px]">{t.exercise.settings}</h3>
       <ul>
         {([
-          [t.exercise.sets, config.sets, 1, 8, 1, 'sets', String],
-          [time ? t.exercise.secMin : t.exercise.repMin, config.repMin, step, config.repMax, step, 'repMin', String],
-          [time ? t.exercise.secMax : t.exercise.repMax, config.repMax, config.repMin, time ? 300 : 50, step, 'repMax', String],
+          [t.exercise.sets, config.sets, 1, 20, 1, 'sets', String],
+          [time ? t.exercise.secMin : t.exercise.repMin, config.repMin, step, MAX_REPS, step, 'repMin', String],
+          [time ? t.exercise.secMax : t.exercise.repMax, config.repMax, step, MAX_REPS, step, 'repMax', String],
           [t.exercise.rest, config.restSec, 15, 300, 15, 'restSec', t.clock],
         ] as const).map(([label, value, min, max, inc, key, format]) => (
-          <li key={key} className="flex min-h-14 items-center justify-between"><span>{label}</span><Stepper label={label} value={value} min={min} max={max} step={inc} format={format} onChange={(v) => set({ [key]: v })} /></li>
+          <li key={key} className="flex min-h-14 items-center justify-between"><span>{label}</span><Stepper label={label} value={value} min={min} max={max} step={inc} format={format} typed={key !== 'restSec'} onChange={(v) => set(key === 'repMin' ? { repMin: v, repMax: Math.max(v, config.repMax) } : key === 'repMax' ? { repMax: v, repMin: Math.min(v, config.repMin) } : { [key]: v })} /></li>
         ))}
       </ul>
       <div className="mt-4 flex flex-col gap-2">

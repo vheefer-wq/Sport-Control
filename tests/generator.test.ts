@@ -54,7 +54,14 @@ describe('schema', () => {
       for (const day of make(p).days) {
         const list = day.exercises.map((e) => getExercise(e.exerciseId))
         for (const e of list) expect(canDo(e, equipment), e.id).toBe(true)
-        list.forEach((a, x) => list.slice(x + 1).forEach((b) => expect(clashes(a.pattern, b.pattern), `${a.id} en ${b.id}`).toBe(false)))
+        expect(new Set(list.map((e) => e.id)).size).toBe(list.length)
+        // Twee keer dezelfde beweging mag alleen als er voor die spiergroep geen andere beweging over is.
+        const patterns = new Set(list.map((e) => e.pattern))
+        list.forEach((a, x) => list.slice(x + 1).filter((b) => b.pattern === a.pattern).forEach((b) => {
+          const group = groupOf(b.primary)
+          const left = EXERCISES.filter((e) => groupOf(e.primary) === group && canDo(e, equipment) && ![...patterns].some((q) => clashes(q, e.pattern)))
+          expect(left.map((e) => e.id), `${a.id} en ${b.id}`).toEqual([])
+        }))
         // Wat niet lukt, wordt gemeld in plaats van stilletjes weggelaten.
         for (const m of day.muscles) {
           const found = day.exercises.filter((e) => e.muscle === m).length

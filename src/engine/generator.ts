@@ -36,6 +36,8 @@ export function splitFor(daysPerWeek: number): DaySpec[] {
   ])
 }
 
+export const fixedId = (weekday: Weekday): string => `eigen-${weekday}`
+
 /** Grote spiergroepen kiezen eerst een beweging. */
 const PICK_ORDER: Muscle[] = ['benen', 'borst', 'rug', 'schouders', 'triceps', 'biceps', 'buik']
 
@@ -136,7 +138,7 @@ export function generateProgram({ library, profile, prefs = [], block = 0, block
   const own = profile.dayMuscles ? ownSplit(profile.trainingDays, profile.dayMuscles) : []
   const fixed = own.length > 0
   const days = (fixed ? own : splitFor(profile.trainingDays.length)).map((spec): ProgramDay => {
-    const id = fixed ? `eigen-${spec.weekday}` : `${spec.kind}${spec.variant ? `-${spec.variant.toLowerCase()}` : ''}`
+    const id = fixed ? fixedId(spec.weekday!) : `${spec.kind}${spec.variant ? `-${spec.variant.toLowerCase()}` : ''}`
     const before = previous?.days.find((d) => d.id === id)
     const picked: Exercise[] = []
     const exercises: PlannedExercise[] = []
@@ -167,6 +169,23 @@ export function generateProgram({ library, profile, prefs = [], block = 0, block
           exercises.push({ uid: `${id}:${muscle}:${found}`, exerciseId: final.id, muscle, role: main ? 'hoofd' : 'aanvullend' })
           found++
         }
+      }
+      // Vraagt de gebruiker om meer dan er verschillende bewegingen zijn, dan ook een tweede variant van een beweging.
+      while (found < wanted) {
+        const before = found
+        for (const pattern of order) {
+          if (found >= wanted) break
+          const rest = allowed.filter((e) => groupOf(e.primary) === muscle && e.pattern === pattern && !picked.some((p) => p.id === e.id))
+          const easy = rest.filter((e) => e.level <= maxLevel)
+          if (rest.length === 0) continue
+          const choice = pickAccessory(easy.length > 0 ? easy : rest, used)
+          const wish = resolve(choice)
+          const final = picked.some((p) => p.id === wish.id) ? choice : wish
+          picked.push(final)
+          exercises.push({ uid: `${id}:${muscle}:${found}`, exerciseId: final.id, muscle, role: 'aanvullend' })
+          found++
+        }
+        if (found === before) break
       }
       if (found < wanted) shortages.push({ muscle, wanted, found })
     }

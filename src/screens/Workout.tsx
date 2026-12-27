@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { getExercise } from '../data/exercises.ts'
 import { actions, useAppData, useLive, useSets } from '../data/hooks.ts'
 import { repo } from '../data/repo.ts'
-import { repStep } from '../engine/progression.ts'
+import { repStep, MAX_REPS } from '../engine/progression.ts'
 import { currentTarget, restRemaining } from '../engine/session.ts'
 import { toExerciseSessions, type RecordKind } from '../engine/stats.ts'
 import type { Exercise, Session, SessionEntry, SetLog } from '../engine/types.ts'
@@ -172,7 +172,7 @@ function Station({ session, entry, sets, onRecord }: { session: Session; entry: 
         <div className="mt-1 flex flex-col gap-1">
           <NumberDial label={weightLabel} unit={t.workout.weightUnit(exercise)} value={weight} placeholder="?" decimals={exercise.weightMode !== 'band'} min={minWeight} max={maxWeight}
             up={weight === null ? step.min : nextUp(weight, step)} down={weight === null ? null : nextDown(weight, step)} onChange={(v) => change({ weight: v })} />
-          <NumberDial label={exercise.metric === 'seconden' ? t.workout.seconds : t.workout.reps} unit={t.workout.repsUnit(exercise)} value={reps} live={elapsed} decimals={false} min={1} max={999} up={reps + inc} down={reps > 1 ? Math.max(1, reps - inc) : null} onChange={(v) => change({ reps: v })} />
+          <NumberDial label={exercise.metric === 'seconden' ? t.workout.seconds : t.workout.reps} unit={t.workout.repsUnit(exercise)} value={reps} live={elapsed} decimals={false} min={1} max={MAX_REPS} up={reps + inc} down={reps > 1 ? Math.max(1, reps - inc) : null} onChange={(v) => change({ reps: v })} />
         </div>
 
         <Slot session={session} entry={entry} exercise={exercise} lastText={last ? t.setsSummary(exercise, last.sets) : null} warmup={warmup} running={clockStart !== null}

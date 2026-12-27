@@ -5,12 +5,13 @@ import { daysComplete, defaultProfile, previewProgram, withDefaults, withoutOwnC
 import { getExercise } from '../data/exercises.ts'
 import { actions, useAdvices, type AppData } from '../data/hooks.ts'
 import { configFor } from '../engine/progression.ts'
+import { fromToday } from '../engine/schedule.ts'
 import { MUSCLES, type ExercisePrefs, type Profile, type Program } from '../engine/types.ts'
 import { loadFor, roundToExisting } from '../engine/weights.ts'
 import { t } from '../i18n/nl.ts'
 import { BodyMap } from '../ui/BodyMap.tsx'
 import { Button, Confirm, IconButton, Numpad } from '../ui/controls.tsx'
-import { requestPersistence } from '../ui/device.ts'
+import { requestPersistence, useToday } from '../ui/device.ts'
 import { go } from '../ui/router.ts'
 import { ExerciseRow } from './exerciseParts.tsx'
 import { CountsStep, PlaceStep, Shortages, WeekStep } from './profileSteps.tsx'
@@ -113,9 +114,10 @@ function WeightsStep({ profile, prefs, previous, weights, onChange }: WeightsPro
   const band = editing?.weightMode === 'band'
   const valueOf = (id: string) => weights[id] ?? planned?.[id]?.weight ?? null
   const o = t.onboarding
+  const today = useToday()
   return (
     <div className="flex flex-col gap-8">
-      {program.days.map((day) => (
+      {fromToday(program.days.map((d) => d.weekday!), today).map((w) => program.days.find((d) => d.weekday === w)!).map((day) => (
         <section key={day.id}>
           <h2 className="title text-[22px]">{t.weekday(day.weekday!)}</h2>
           <p className="label mt-1 mb-3">{t.dayName(day)}, {t.about(dayMinutes(day, profile, prefs))}</p>

@@ -55,10 +55,10 @@ Gebruik: telefoon, in de sportschool, één hand, weinig aandacht, soms geen int
 ## Trainingsregels
 
 - Spiergroepen (wens van de gebruiker, alleen deze zeven, in deze volgorde): borst, schouders, biceps, triceps, rug, benen, buik.
-- Indeling: 1-3 dagen full body A/B/C; 4 Boven/Onder x2; 5 Boven/Onder/Push/Pull/Benen; 6 Push/Pull/Benen x2.
+- Indeling: 1-3 dagen full body A/B/C; 4 Boven/Onder x2; 5 Boven/Onder/Push/Pull/Benen; 6-7 Push/Pull/Benen x2.
 - Doorlopende rij: gemiste training schuift door, niets valt weg, geen verwijt.
 - 10-20 sets per spiergroep per week is het doel; alleen waarschuwen ver buiten bereik.
-- Alleen oefeningen die kunnen met de apparaten (alle benodigde tegelijk). Samengesteld eerst, dan isolatie, kuiten en buik achteraan. Nooit twee bijna gelijke in één training.
+- Alleen oefeningen die kunnen met de apparaten (alle benodigde tegelijk). Samengesteld eerst, dan isolatie, kuiten en buik achteraan. Geen twee bijna gelijke in één training, tenzij de gebruiker meer oefeningen vraagt dan er verschillende bewegingen zijn; nooit twee keer dezelfde.
 - Hoofdoefeningen blijven 6 weken; aanvullende verschillen per training.
 - Vervang geeft 3 alternatieven: alleen vandaag, altijd, nooit meer tonen.
 - Standaard 3 sets. Samengesteld 6-10 met 150 s rust, isolatie 10-15 met 75 s rust.
@@ -76,7 +76,7 @@ Gebruik: telefoon, in de sportschool, één hand, weinig aandacht, soms geen int
 
 ## Eigen keuzes
 
-- **Benen** is overal in de interface één spiergroep. Alleen het lichaamsbeeld en de oefenkeuze kennen `BodyPart` (quadriceps, hamstrings, billen, kuiten); `groupOf` vertaalt. Benen krijgt standaard meer oefeningen (2 of 4, maximaal 8) en twee hoofdoefeningen, zodat voor- en achterkant aan bod komen. Opslag versie 4 voegt oude keuzes samen (`migrate.ts`).
+- **Benen** is overal in de interface één spiergroep. Alleen het lichaamsbeeld en de oefenkeuze kennen `BodyPart` (quadriceps, hamstrings, billen, kuiten); `groupOf` vertaalt. Benen krijgt standaard meer oefeningen (2 of 4) en twee hoofdoefeningen, zodat voor- en achterkant aan bod komen. Opslag versie 4 voegt oude keuzes samen (`migrate.ts`).
 - **Full body raakt niet elke spier elke keer**, dat past niet in een uur. A, B en C dekken samen alles; borst, rug en benen komen steeds terug.
 - **Standaardduur** is de kortste keuze vanaf 60 minuten waar het schema in past, zodat de standaardkeuzes altijd passen.
 - **Rij als lijst**: `program.queue` is een draaiende lijst. Een afgeronde training gaat naar achteren; al het andere houdt zijn plek.
@@ -92,8 +92,11 @@ Gebruik: telefoon, in de sportschool, één hand, weinig aandacht, soms geen int
 - **Wijzigen van dagen, apparaten of aantallen** bouwt het schema opnieuw op, met behoud van hoofdoefeningen die nog kunnen. Bij eigen aanpassingen vraagt de app eerst bevestiging.
 - **Privé en openbaar gescheiden**: de privébuild staat in `dist-prive/`, zodat `dist/` altijd veilig te publiceren is.
 - **Online via GitHub Pages** (`.github/workflows/pages.yml`), alleen de openbare build. De repository is openbaar bedoeld: nooit externe foto's, sleutels of persoonlijke gegevens committen.
-- **Volgorde van de vragen** (wens van de gebruiker, `Onboarding.tsx`): 1 spiergroepen per dag, in een lege week zonder voorstel; 2 oefeningen, sets en herhalingen per spiergroep; 3 waar je traint; 4 het plan met gewicht per oefening. Apparaten staan voor gewicht, omdat ze de oefeningen bepalen. Ervaring en maximale duur staan alleen in Profiel. "Maak een nieuw plan" in Profiel (`#/plan`) stelt dezelfde vragen opnieuw en bewaart de resultaten.
-- **Spiergroepen per dag**: `profile.dayMuscles`. Zo'n training hoort bij een vaste dag en schuift niet door; wat gemist is, staat die week onder "Nog open deze week". Met "App kiest" in Profiel (`null`) geldt de indeling en doorlopende rij hierboven.
+- **Volgorde van de vragen** (wens van de gebruiker, `Onboarding.tsx`): 1 hoe vaak per week (1 tot 7) en per training de spiergroepen, zonder voorstel; de eerste training is vandaag, de rest wordt gelijk verdeeld en elke dag is te wijzigen; 2 oefeningen, sets en herhalingen per spiergroep; 3 waar je traint; 4 het plan met gewicht per oefening. Apparaten staan voor gewicht, omdat ze de oefeningen bepalen. Ervaring en maximale duur staan alleen in Profiel. "Maak een nieuw plan" in Profiel (`#/plan`) stelt dezelfde vragen opnieuw en bewaart de resultaten.
+- **Spiergroepen per dag**: `profile.dayMuscles`. Zo'n training hoort bij een vaste dag en schuift niet vanzelf door; wat gemist is, staat 6 dagen onder "Nog open" en is daar ook te verschuiven. Met "App kiest" in Profiel (`null`) geldt de indeling en doorlopende rij hierboven.
+- **Rooster begint vandaag** (wens van de gebruiker): Schema toont zeven dagen vanaf de actuele datum, niet vanaf maandag. Doelen en Voortgang rekenen wel in weken vanaf maandag.
+- **Verschuiven** (`MoveSheet.tsx`): vanuit Vandaag, elke rij in Schema en Nog open. "Alleen deze keer" gaat via `dayOverrides`; een bezette dag schuift door naar de eerste vrije dag. "Elke week" wisselt de weekdagen in profiel en schema (`swapWeekdays`, `swapProgramDays`), met behoud van oefeningen. Een training telt eerst voor de laatste gemiste keer, anders voor de eerstvolgende (`usedDates`).
+- **Aantallen** (wens van de gebruiker): tot 10 oefeningen per spiergroep, tot 20 sets, herhalingen praktisch onbegrensd (`MAX_REPS`). Tik op het getal om het in te typen.
 - **Sets en herhalingen**: `profile.goals` per spiergroep, een vast aantal zoals 3 x 10. Een instelling per oefening gaat voor; tijdoefeningen nemen alleen de sets over. Zonder doel gelden de standaarden hierboven. Bij een vast aantal telt een set pas als gemist bij meer dan 2 herhalingen te weinig.
 - **Zelf ingevuld gewicht**: `prefs.startWeight` met `startAt`, afgerond op een bestaand gewicht. Geldt tot er een nieuwer resultaat is. Leeg laten mag; dan vraagt de app het bij de eerste set.
 - **Lage schermen** (tot 720 px hoog) tonen in de training geen techniekpunten naast het beeld; die staan onder Techniek.

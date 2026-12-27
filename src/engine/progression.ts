@@ -4,6 +4,8 @@ import type { Advice, Exercise, ExerciseConfig, ExercisePrefs, ExerciseSession, 
 import { nextUp, tenPercentLower } from './weights.ts'
 
 export const PAUSE_DAYS = 14
+/** Praktisch onbegrensd. */
+export const MAX_REPS = 9999
 export const STALL_SESSIONS = 4
 /** Een tijdoefening gaat per 5 seconden omhoog. */
 export const repStep = (exercise: Exercise): number => (exercise.metric === 'seconden' ? 5 : 1)
