@@ -21,6 +21,8 @@ const PATHS = {
   list: <path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" />,
   kalender: <path d="M5 6.500h14V20H5zM5 11h14M9 3.500v5M15 3.500v5" />,
   swap: <path d="M4 8h14l-4-4M20 16H6l4 4" />,
+  speel: <path d="M8 5.500v13l10.500-6.500z" />,
+  pauze: <path d="M9 6v12M15 6v12" />,
   draai: <path d="M4 12c0-2.200 3.600-4 8-4s8 1.800 8 4-3.600 4-8 4h-2M12.500 13L9.500 16l3 3" />,
   skip: <path d="M5 5l9 7-9 7zM19 5v14" />,
   later: <><circle cx="12" cy="12" r="8" /><path d="M12 7.500V12l3 2.500" /></>,

@@ -237,7 +237,7 @@ export const t = {
 
   exercise: {
     sets: 'Sets', repMin: 'Herhalingen vanaf', repMax: 'Herhalingen tot', secMin: 'Seconden vanaf', secMax: 'Seconden tot', rest: 'Rust', reset: 'Terug naar standaard', history: 'Bekijk voortgang', needs: 'Nodig', none: 'Geen apparaten',
-    figure: (name: string) => `${name} in 3D. Veeg opzij om te draaien.`, turn: 'Draai de figuur',
+    figure: (name: string) => `${name} in 3D. Veeg opzij om te draaien.`, turn: 'Draai de figuur', play: 'Speel de beweging af', pause: 'Zet de beweging stil',
     main: 'Hoofdoefening', primary: 'Vooral', secondary: 'Ook', settings: 'Instellingen voor deze oefening',
     plan: (e: Exercise, sets: number, min: number, max: number) => `${sets} x ${min === max ? min : `${min} tot ${max}`}${isTime(e) ? ' s' : ''}`,
   },

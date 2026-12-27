@@ -95,8 +95,6 @@ test('ongedaan maken, corrigeren, overslaan, vervangen en rust aanpassen', async
 })
 
 test('hele training: opwarmset, afronden, resultaat en doorgeschoven rij', async ({ page }) => {
-  // Zonder videokaart tekent de testbrowser het 3D-beeld traag; hier gaat het om de sets.
-  await page.emulateMedia({ reducedMotion: 'reduce' })
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await importBackup(page, await onboardThenSeed(page))
@@ -401,16 +399,39 @@ test('dagplanning en gewichten per oefening', async ({ page }) => {
   await expect(page.getByRole('img', { name: /^Werkgewicht/ })).toBeVisible()
 })
 
-test('oefening in 3D: figuur beweegt en draait', async ({ page }) => {
+test('oefeningen in 3D bewegen, in de lijst en groot', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => { if (/WebGL|INVALID/.test(m.text()) && m.type() === 'error') errors.push(m.text()) })
   await onboard(page)
-  await page.getByRole('region', { name: 'Borst', exact: true }).getByRole('listitem').first().getByRole('button').first().click()
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.reload()
+  const row = page.getByRole('region', { name: 'Borst', exact: true }).getByRole('listitem').first()
+  await row.scrollIntoViewIfNeeded()
+  const small = row.locator('canvas')
+  await expect(small).toHaveCSS('opacity', '1', { timeout: 20_000 })
+  const picture = () => small.evaluate((c) => (c as HTMLCanvasElement).toDataURL())
+  const before = await picture()
+  await expect.poll(picture).not.toBe(before)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/lijst-3d.png` })
+
+  await row.getByRole('button').first().click()
   const figure = page.getByRole('dialog').getByRole('img', { name: /in 3D/ })
-  await expect(page.getByRole('button', { name: 'Draai de figuur' })).toBeVisible()
-  const first = await figure.screenshot()
-  await expect.poll(async () => (await figure.screenshot()).equals(first)).toBe(false)
+  await page.getByRole('button', { name: 'Zet de beweging stil' }).click()
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/groot-3d.png` })
+  await page.waitForTimeout(400)
+  const still = await figure.screenshot()
+  await page.waitForTimeout(700)
+  expect((await figure.screenshot()).equals(still)).toBe(true)
+  await page.getByRole('button', { name: 'Speel de beweging af' }).click()
+  await expect.poll(async () => (await figure.screenshot()).equals(still)).toBe(false)
   await page.getByRole('button', { name: 'Draai de figuur' }).click()
   expect(errors).toEqual([])
+})
+
+test('minder beweging: 3D staat stil tot je afspeelt', async ({ page }) => {
+  await onboard(page)
+  await expect(page.getByRole('main').locator('canvas')).toHaveCount(0)
+  await page.getByRole('region', { name: 'Borst', exact: true }).getByRole('listitem').first().getByRole('button').first().click()
+  await expect(page.getByRole('button', { name: 'Speel de beweging af' })).toBeVisible()
 })

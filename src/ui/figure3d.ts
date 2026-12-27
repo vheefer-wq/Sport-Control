@@ -140,18 +140,14 @@ function look(eye: Vec, to: Vec): { m: number[]; r: Vec; u: Vec; f: Vec } {
   return { m: [r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, -dot(r, eye), -dot(u, eye), dot(f, eye), 1], r, u, f }
 }
 
-export interface Figure { turn: (degrees: number) => void; destroy: () => void }
+/** Heen en terug, met een korte rust in beide houdingen. */
+const phase = (time: number): number => Math.max(0, Math.min(1, (0.5 - 0.5 * Math.cos(((time % LOOP) / LOOP) * Math.PI * 2) - 0.04) / 0.92))
 
-/** Zet de figuur op het canvas. `top` en `bottom` houden ruimte vrij voor koppen, in CSS-pixels. */
-export async function showFigure(canvas: HTMLCanvasElement, base: string, id: string, area: () => { top: number; bottom: number }, signal: AbortSignal): Promise<Figure> {
-  const body = await loadModel(base)
-  const motion = await loadMotion(`${base}${id}.bin`, body.bones)
-  if (signal.aborted) throw new Error('gestopt')
-  const context = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'low-power' })
-  if (!context) throw new Error('geen WebGL')
-  const gl = context
-  const { head, bones, data } = motion
+interface Shot { t: number; yaw: number; width: number; height: number; ratio: number; top: number; bottom: number; /** Vult het vlak en snijdt zo nodig af. */ zoom?: number }
+interface Actor { draw: (shot: Shot) => void; free: () => void }
 
+/** Eén WebGL-toneel met het model erop; elke oefening is een speler. */
+function createStage(gl: WebGL2RenderingContext, body: Model): (motion: Loaded) => Actor {
   const program = (vs: string, fs: string) => {
     const p = gl.createProgram()
     for (const [type, text] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]] as const) {
@@ -183,32 +179,11 @@ export async function showFigure(canvas: HTMLCanvasElement, base: string, id: st
   attribute(3, 4, gl.UNSIGNED_BYTE, true, n * 16)
   attribute(4, 4, gl.UNSIGNED_BYTE, false, n * 20)
   buffer(gl.ELEMENT_ARRAY_BUFFER, new Uint8Array(body.body, body.at + n * 24))
-  // Stukken: romp, dan per hand een vuist en een open hand.
-  const parts: [number, number][] = []
-  body.ranges.reduce((start, count, i) => {
-    const wanted = i === 0 || (i <= 2 ? head.hand[0] === i - 1 : head.hand[1] === i - 3)
-    if (wanted) parts.push([start * 2, count])
-    return start + count
-  }, 0)
-
-  const gear = buildGear(head.gear, body.bones)
-  const gearArray = gl.createVertexArray()
-  gl.bindVertexArray(gearArray)
-  buffer(gl.ARRAY_BUFFER, gear.pos); attribute(0, 3, gl.FLOAT, false)
-  buffer(gl.ARRAY_BUFFER, gear.norm); attribute(1, 3, gl.FLOAT, false)
-  buffer(gl.ARRAY_BUFFER, gear.info); attribute(4, 2, gl.UNSIGNED_BYTE, false)
-  // Niet gebruikt voor materiaal, maar WebGL eist hier gehele getallen.
-  gl.enableVertexAttribArray(2); gl.vertexAttribIPointer(2, 2, gl.UNSIGNED_BYTE, 0, 0)
-  buffer(gl.ELEMENT_ARRAY_BUFFER, gear.index)
   const floorArray = gl.createVertexArray()
   gl.bindVertexArray(floorArray)
   buffer(gl.ARRAY_BUFFER, new Float32Array([-1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0, 1])); attribute(0, 3, gl.FLOAT, false)
   gl.bindVertexArray(null)
 
-  const boneTexture = gl.createTexture()
-  gl.bindTexture(gl.TEXTURE_2D, boneTexture)
-  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, 3, bones)
-  for (const [key, value] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST]] as const) gl.texParameteri(gl.TEXTURE_2D, key, value)
   const shadowTexture = gl.createTexture()
   gl.bindTexture(gl.TEXTURE_2D, shadowTexture)
   gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SHADOW, SHADOW)
@@ -219,90 +194,145 @@ export async function showFigure(canvas: HTMLCanvasElement, base: string, id: st
   gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE)
   gl.bindFramebuffer(gl.FRAMEBUFFER, null)
 
-  const [yaw0, pitch, distance, ...centre] = head.cam
-  const goal = centre as Vec
+
+  return ({ head, bones, data }) => {
+    // Stukken: romp, dan per hand een vuist en een open hand.
+    const parts: [number, number][] = []
+    body.ranges.reduce((start, count, i) => {
+      const wanted = i === 0 || (i <= 2 ? head.hand[0] === i - 1 : head.hand[1] === i - 3)
+      if (wanted) parts.push([start * 2, count])
+      return start + count
+    }, 0)
+
+    const gear = buildGear(head.gear, body.bones)
+    const gearArray = gl.createVertexArray()
+    gl.bindVertexArray(gearArray)
+    const owned = [buffer(gl.ARRAY_BUFFER, gear.pos)]; attribute(0, 3, gl.FLOAT, false)
+    owned.push(buffer(gl.ARRAY_BUFFER, gear.norm)); attribute(1, 3, gl.FLOAT, false)
+    owned.push(buffer(gl.ARRAY_BUFFER, gear.info)); attribute(4, 2, gl.UNSIGNED_BYTE, false)
+    // Niet gebruikt voor materiaal, maar WebGL eist hier gehele getallen.
+    gl.enableVertexAttribArray(2); gl.vertexAttribIPointer(2, 2, gl.UNSIGNED_BYTE, 0, 0)
+    owned.push(buffer(gl.ELEMENT_ARRAY_BUFFER, gear.index))
+    gl.bindVertexArray(null)
+    const boneTexture = gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D, boneTexture)
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, 3, bones)
+    for (const [key, value] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST]] as const) gl.texParameteri(gl.TEXTURE_2D, key, value)
+    const [yaw0, pitch, distance, ...centre] = head.cam
+    const goal = centre as Vec
+    const pose = new Float32Array(bones * 12)
+    const setPose = (t: number) => {
+      const at = t * (head.frames - 1); const f = Math.min(head.frames - 2, Math.floor(at)); const k = at - f
+      const a = f * bones * 12; const b = a + bones * 12
+      for (let i = 0; i < pose.length; i++) pose[i] = data[a + i]! * (1 - k) + data[b + i]! * k
+    }
+
+    const act = new Float32Array([...head.act, 0])
+    const draw = ({ t, yaw, width, height, ratio, top, bottom, zoom }: Shot) => {
+      setPose(t)
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, boneTexture)
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 3, bones, gl.RGBA, gl.FLOAT, pose)
+
+      const free = Math.max(60, height - top - bottom)
+      // Een klein beeld in een lijst mag aan de zijkanten iets afsnijden; anders past alles erin.
+      const far = distance * (zoom ? 1 / zoom : Math.max(1, 4 / 3 / (width / free)))
+      const a = ((yaw0 + yaw) * Math.PI) / 180; const b = (pitch * Math.PI) / 180
+      const eye: Vec = [goal[0] + Math.sin(a) * Math.cos(b) * far, Math.max(0.06, goal[1] + Math.sin(b) * far), goal[2] + Math.cos(a) * Math.cos(b) * far]
+      const view = look(eye, goal)
+      // Het vrije vlak bepaalt de schaal; het beeld loopt eromheen door.
+      const th = Math.tan(FOV / 2) * (height / free); const near = 0.3; const end = 40
+      const shift = (bottom - top) / height
+      const camera = times([1 / (th * (width / height)), 0, 0, 0, 0, 1 / th, 0, 0, 0, -shift, -(end + near) / (end - near), -1, 0, 0, (-2 * end * near) / (end - near), 0], view.m)
+      const key = mix3(view.r, view.u, view.f, -0.55, 0.85, -0.62); const rim = mix3(view.r, view.u, view.f, 0.75, 0.45, 0.75); const fill = mix3(view.r, view.u, view.f, 0.7, 0.1, -0.7)
+      if (key[1] < 0.35) key[1] = 0.35
+      const size = 1.75; const mid: Vec = [head.floor[0], 0.85, head.floor[1]]
+      const from = look([mid[0] + key[0] * 4, mid[1] + key[1] * 4, mid[2] + key[2] * 4], mid)
+      const light = times([1 / size, 0, 0, 0, 0, 1 / size, 0, 0, 0, 0, -2 / 7, 0, 0, 0, -1.2, 1], from.m)
+
+      const figure = (p: typeof main, cam: number[]) => {
+        gl.useProgram(p.p)
+        gl.uniform1i(p.at('uBones'), 0); gl.uniformMatrix4fv(p.at('uView'), false, cam); gl.uniformMatrix4fv(p.at('uLight'), false, light); gl.uniform1fv(p.at('uAct'), act)
+        if (p === main) { gl.uniform1i(p.at('uShadow'), 1); gl.uniform3fv(p.at('uKey'), key); gl.uniform3fv(p.at('uRim'), rim); gl.uniform3fv(p.at('uFill'), fill); gl.uniform3fv(p.at('uEye'), eye) }
+        gl.uniform1i(p.at('uGear'), 0); gl.bindVertexArray(bodyArray)
+        for (const [offset, count] of parts) gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, offset)
+        if (gear.index.length) { gl.uniform1i(p.at('uGear'), 1); gl.bindVertexArray(gearArray); gl.drawElements(gl.TRIANGLES, gear.index.length, gl.UNSIGNED_INT, 0) }
+      }
+      gl.enable(gl.DEPTH_TEST)
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, shadowBuffer); gl.viewport(0, 0, SHADOW, SHADOW); gl.clear(gl.DEPTH_BUFFER_BIT)
+      figure(depth, light)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, Math.round(width * ratio), Math.round(height * ratio))
+      gl.clearColor(17 / 255, 17 / 255, 19 / 255, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, shadowTexture)
+      gl.useProgram(ground.p); gl.uniform1i(ground.at('uShadow'), 1); gl.uniformMatrix4fv(ground.at('uView'), false, camera); gl.uniformMatrix4fv(ground.at('uLight'), false, light)
+      gl.uniform3fv(ground.at('uFloor'), head.floor); gl.uniform3f(ground.at('uBack'), 0.0056, 0.0056, 0.0065)
+      gl.bindVertexArray(floorArray); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+      figure(main, camera)
+      gl.bindVertexArray(null)
+    }
+
+    return { draw, free: () => { for (const b of owned) gl.deleteBuffer(b); gl.deleteVertexArray(gearArray); gl.deleteTexture(boneTexture) } }
+  }
+}
+
+const openGL = (canvas: HTMLCanvasElement): WebGL2RenderingContext => {
+  const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'low-power' })
+  if (!gl) throw new Error('geen WebGL')
+  return gl
+}
+
+export interface Figure { turn: (degrees: number) => void; play: (on: boolean) => void; destroy: () => void }
+interface Options {
+  playing: boolean
+  /** Ruimte vrijhouden voor koppen, in CSS-pixels. */
+  area: () => { top: number; bottom: number }
+  /** De telefoon kan het beeld weggooien, bijvoorbeeld op de achtergrond. */
+  onLost: () => void
+  signal: AbortSignal
+}
+
+/** Zet de figuur groot op het canvas, draaibaar met de vinger. */
+export async function showFigure(canvas: HTMLCanvasElement, base: string, id: string, { playing, area, onLost, signal }: Options): Promise<Figure> {
+  const body = await loadModel(base)
+  const motion = await loadMotion(`${base}${id}.bin`, body.bones)
+  if (signal.aborted) throw new Error('gestopt')
+  const gl = openGL(canvas)
+  const actor = createStage(gl, body)(motion)
   let yaw = 0
   let target = 0
   let speed = 0
   let drag: { id: number; x: number; time: number } | null = null
-  const pose = new Float32Array(bones * 12)
-  const setPose = (t: number) => {
-    const at = t * (head.frames - 1); const f = Math.min(head.frames - 2, Math.floor(at)); const k = at - f
-    const a = f * bones * 12; const b = a + bones * 12
-    for (let i = 0; i < pose.length; i++) pose[i] = data[a + i]! * (1 - k) + data[b + i]! * k
-  }
-
-  const act = new Float32Array([...head.act, 0])
-  const draw = (time: number) => {
-    const ratio = Math.min(window.devicePixelRatio || 1, 2.5)
-    const w = Math.round(canvas.clientWidth * ratio); const h = Math.round(canvas.clientHeight * ratio)
-    if (!w || !h) return
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
-    // Heen en terug, met een korte rust in beide houdingen.
-    const wave = 0.5 - 0.5 * Math.cos(((time % LOOP) / LOOP) * Math.PI * 2)
-    setPose(Math.max(0, Math.min(1, (wave - 0.04) / 0.92)))
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, boneTexture)
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 3, bones, gl.RGBA, gl.FLOAT, pose)
-
-    const { top, bottom } = area()
-    const free = Math.max(60, canvas.clientHeight - top - bottom)
-    const aspect = canvas.clientWidth / free
-    const far = distance * Math.max(1, 4 / 3 / aspect)
-    const a = ((yaw0 + yaw) * Math.PI) / 180; const b = (pitch * Math.PI) / 180
-    const eye: Vec = [goal[0] + Math.sin(a) * Math.cos(b) * far, Math.max(0.06, goal[1] + Math.sin(b) * far), goal[2] + Math.cos(a) * Math.cos(b) * far]
-    const view = look(eye, goal)
-    // Het vrije vlak bepaalt de schaal; het beeld loopt eromheen door.
-    const th = Math.tan(FOV / 2) * (canvas.clientHeight / free); const near = 0.3; const end = 40
-    const shift = (bottom - top) / canvas.clientHeight
-    const camera = times([1 / (th * (canvas.clientWidth / canvas.clientHeight)), 0, 0, 0, 0, 1 / th, 0, 0, 0, -shift, -(end + near) / (end - near), -1, 0, 0, (-2 * end * near) / (end - near), 0], view.m)
-    const key = mix3(view.r, view.u, view.f, -0.55, 0.85, -0.62); const rim = mix3(view.r, view.u, view.f, 0.75, 0.45, 0.75); const fill = mix3(view.r, view.u, view.f, 0.7, 0.1, -0.7)
-    if (key[1] < 0.35) key[1] = 0.35
-    const size = 1.75; const mid: Vec = [head.floor[0], 0.85, head.floor[1]]
-    const from = look([mid[0] + key[0] * 4, mid[1] + key[1] * 4, mid[2] + key[2] * 4], mid)
-    const light = times([1 / size, 0, 0, 0, 0, 1 / size, 0, 0, 0, 0, -2 / 7, 0, 0, 0, -1.2, 1], from.m)
-
-    const figure = (p: typeof main, cam: number[]) => {
-      gl.useProgram(p.p)
-      gl.uniform1i(p.at('uBones'), 0); gl.uniformMatrix4fv(p.at('uView'), false, cam); gl.uniformMatrix4fv(p.at('uLight'), false, light); gl.uniform1fv(p.at('uAct'), act)
-      if (p === main) { gl.uniform1i(p.at('uShadow'), 1); gl.uniform3fv(p.at('uKey'), key); gl.uniform3fv(p.at('uRim'), rim); gl.uniform3fv(p.at('uFill'), fill); gl.uniform3fv(p.at('uEye'), eye) }
-      gl.uniform1i(p.at('uGear'), 0); gl.bindVertexArray(bodyArray)
-      for (const [offset, count] of parts) gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, offset)
-      if (gear.index.length) { gl.uniform1i(p.at('uGear'), 1); gl.bindVertexArray(gearArray); gl.drawElements(gl.TRIANGLES, gear.index.length, gl.UNSIGNED_INT, 0) }
-    }
-    gl.enable(gl.DEPTH_TEST)
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, shadowBuffer); gl.viewport(0, 0, SHADOW, SHADOW); gl.clear(gl.DEPTH_BUFFER_BIT)
-    figure(depth, light)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h)
-    gl.clearColor(17 / 255, 17 / 255, 19 / 255, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, shadowTexture)
-    gl.useProgram(ground.p); gl.uniform1i(ground.at('uShadow'), 1); gl.uniformMatrix4fv(ground.at('uView'), false, camera); gl.uniformMatrix4fv(ground.at('uLight'), false, light)
-    gl.uniform3fv(ground.at('uFloor'), head.floor); gl.uniform3f(ground.at('uBack'), 0.0056, 0.0056, 0.0065)
-    gl.bindVertexArray(floorArray); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
-    figure(main, camera)
-    gl.bindVertexArray(null)
-  }
-
   let frame = 0
   let visible = true
   let clock = 0
   let last = 0
+  const draw = () => {
+    const ratio = Math.min(window.devicePixelRatio || 1, 2.5)
+    const width = canvas.clientWidth; const height = canvas.clientHeight
+    const w = Math.round(width * ratio); const h = Math.round(height * ratio)
+    if (!w || !h) return
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
+    actor.draw({ t: phase(clock), yaw, width, height, ratio, ...area() })
+  }
   const tick = (now: number) => {
-    frame = requestAnimationFrame(tick)
-    const step = Math.min(60, now - last || 16); last = now
-    clock += step
+    const step = last ? Math.min(60, now - last) : 16; last = now
+    if (playing) clock += step
     if (!drag) { target += speed * step; speed *= Math.exp(-step / 260); if (Math.abs(speed) < 0.002) speed = 0 }
     yaw += (target - yaw) * (1 - Math.exp(-step / (drag ? 25 : 110)))
-    draw(clock)
+    draw()
+    // Stil en uitgedraaid: niets te doen, dus geen batterij verbruiken.
+    if (playing || drag || speed !== 0 || Math.abs(target - yaw) > 0.05) frame = requestAnimationFrame(tick)
+    else frame = 0
   }
-  const run = () => { cancelAnimationFrame(frame); if (visible && !document.hidden) { last = 0; frame = requestAnimationFrame(tick) } }
+  const run = () => { cancelAnimationFrame(frame); frame = 0; if (visible && !document.hidden) { last = 0; frame = requestAnimationFrame(tick) } }
+  const wake = () => { if (!frame) run() }
   const watch = new IntersectionObserver((entries) => { visible = entries.at(-1)!.isIntersecting; run() })
   watch.observe(canvas)
 
   // Opzij vegen draait; op en neer blijft gewoon scrollen (touch-action: pan-y).
   const stop = new AbortController()
   const on = { signal: stop.signal }
-  canvas.addEventListener('pointerdown', (e) => { drag = { id: e.pointerId, x: e.clientX, time: e.timeStamp }; speed = 0; canvas.setPointerCapture(e.pointerId) }, on)
+  canvas.addEventListener('pointerdown', (e) => { drag = { id: e.pointerId, x: e.clientX, time: e.timeStamp }; speed = 0; canvas.setPointerCapture(e.pointerId); wake() }, on)
   canvas.addEventListener('pointermove', (e) => {
     if (drag?.id !== e.pointerId) return
     const move = -(e.clientX - drag.x) * 0.55
@@ -311,12 +341,80 @@ export async function showFigure(canvas: HTMLCanvasElement, base: string, id: st
     drag = { id: e.pointerId, x: e.clientX, time: e.timeStamp }
   }, on)
   for (const name of ['pointerup', 'pointercancel'] as const) canvas.addEventListener(name, (e) => { if (drag && e.timeStamp - drag.time > 80) speed = 0; drag = null }, on)
+  canvas.addEventListener('webglcontextlost', onLost, on)
   document.addEventListener('visibilitychange', run, on)
-  draw(0)
+  draw()
   run()
 
   return {
-    turn: (degrees) => { speed = 0; target += degrees },
+    turn: (degrees) => { speed = 0; target += degrees; wake() },
+    play: (next) => { playing = next; wake() },
     destroy: () => { stop.abort(); watch.disconnect(); cancelAnimationFrame(frame); gl.getExtension('WEBGL_lose_context')?.loseContext() },
   }
+}
+
+/** Kleine bewegende beelden in lijsten: samen één toneel, want een telefoon kan er maar een paar aan. */
+interface Small { canvas: HTMLCanvasElement; id: string; visible: boolean; actor: Actor | null; loading: boolean; onReady: () => void }
+interface Shared { canvas: HTMLCanvasElement; cast: (motion: Loaded) => Actor; body: Model }
+const small = new Set<Small>()
+let shared: Promise<Shared> | null = null
+let smallFrame = 0
+let smallLast = 0
+/** Vloeiend genoeg voor een klein beeld en zuinig met de batterij. */
+const SMALL_STEP = 1000 / 26
+
+function openShared(base: string): Promise<Shared> {
+  shared ??= loadModel(base).then((body) => {
+    const canvas = document.createElement('canvas')
+    const gl = openGL(canvas)
+    canvas.addEventListener('webglcontextlost', () => { shared = null; for (const s of small) s.actor = null })
+    return { canvas, body, cast: createStage(gl, body) }
+  })
+  return shared
+}
+
+function drawSmall(stage: Shared, s: Small, t: number): void {
+  const ratio = Math.min(window.devicePixelRatio || 1, 3)
+  const width = s.canvas.clientWidth; const height = s.canvas.clientHeight
+  const w = Math.round(width * ratio); const h = Math.round(height * ratio)
+  if (!w || !h || !s.actor) return
+  if (stage.canvas.width < w || stage.canvas.height < h) { stage.canvas.width = Math.max(w, stage.canvas.width); stage.canvas.height = Math.max(h, stage.canvas.height) }
+  if (s.canvas.width !== w || s.canvas.height !== h) { s.canvas.width = w; s.canvas.height = h }
+  s.actor.draw({ t, yaw: 0, width, height, ratio, top: 0, bottom: 0, zoom: 1.12 })
+  s.canvas.getContext('2d', { alpha: false })?.drawImage(stage.canvas, 0, stage.canvas.height - h, w, h, 0, 0, w, h)
+}
+
+function smallTick(base: string) {
+  const loop = (now: number) => {
+    smallFrame = 0
+    if (document.hidden || ![...small].some((s) => s.visible)) return
+    smallFrame = requestAnimationFrame(loop)
+    if (now - smallLast < SMALL_STEP - 4) return
+    smallLast = now
+    // Achter een open venster hoeft niets te bewegen.
+    const front = [...document.querySelectorAll('dialog[open]')].at(-1)
+    void openShared(base).then((stage) => {
+      for (const s of small) {
+        if (!s.visible || (front && !front.contains(s.canvas))) continue
+        if (s.actor) { drawSmall(stage, s, phase(now)); s.onReady(); continue }
+        if (s.loading) continue
+        s.loading = true
+        loadMotion(`${base}${s.id}.bin`, stage.body.bones)
+          .then(async (motion) => { const current = await openShared(base); if (small.has(s)) s.actor = current.cast(motion) })
+          .catch(() => { small.delete(s) }).finally(() => { s.loading = false })
+      }
+    }).catch(() => { small.clear() })
+  }
+  if (!smallFrame && !document.hidden) smallFrame = requestAnimationFrame(loop)
+}
+
+/** Meldt een klein beeld aan; geeft terug hoe je het weer afmeldt. */
+export function addSmallFigure(canvas: HTMLCanvasElement, base: string, id: string, onReady: () => void): () => void {
+  const entry: Small = { canvas, id, visible: false, actor: null, loading: false, onReady }
+  small.add(entry)
+  const watch = new IntersectionObserver((entries) => { entry.visible = entries.at(-1)!.isIntersecting; if (entry.visible) smallTick(base) }, { rootMargin: '80px' })
+  watch.observe(canvas)
+  const wake = () => { if (entry.visible) smallTick(base) }
+  document.addEventListener('visibilitychange', wake)
+  return () => { small.delete(entry); watch.disconnect(); document.removeEventListener('visibilitychange', wake); entry.actor?.free() }
 }

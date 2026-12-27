@@ -3,13 +3,13 @@ import { useState } from 'react'
 import { mediaFor } from '../data/media.ts'
 import type { Exercise } from '../engine/types.ts'
 import { bestCrop, bestView, BodyMap } from './BodyMap.tsx'
-import { Figure } from './Figure.tsx'
+import { Figure, SmallFigure } from './Figure.tsx'
 import { canShowFigure } from './canShowFigure.ts'
 
 /**
  * Op lage schermen (compactWhenShort) blijven de techniekpunten een tik weg achter Techniek.
  * Het enige punt waar beeld van een oefening vandaan komt.
- * Volgorde: eigen video, privéfoto's, de 3D-figuur (zonder beweging of WebGL: begin- en eindbeeld), en anders het lichaam met actieve spieren en techniekpunten.
+ * Volgorde: eigen video, privéfoto's, de 3D-figuur (zonder WebGL: begin- en eindbeeld), en anders het lichaam met actieve spieren en techniekpunten.
  */
 export function ExerciseMedia({ exercise, variant, className = '', compactWhenShort = false }: { exercise: Exercise; variant: 'hero' | 'thumb'; className?: string; compactWhenShort?: boolean }) {
   const [failed, setFailed] = useState<string | null>(null)
@@ -24,7 +24,9 @@ export function ExerciseMedia({ exercise, variant, className = '', compactWhenSh
 
   if (source) {
     const img = compactWhenShort ? 'media-under-bar' : 'absolute inset-0 size-full object-cover'
-    if (thumb) return <div className={`relative overflow-hidden bg-surface ${className}`}><img src={source.thumb} alt="" loading="lazy" onError={onError} className={img} /></div>
+    if (thumb) return <div className={`relative overflow-hidden bg-surface ${className}`}><img src={source.thumb} alt="" loading="lazy" onError={onError} className={img} />{source.figure && !still && canShowFigure() && <SmallFigure key={exercise.id} id={exercise.id} />}</div>
+    // Met minder beweging staat de 3D-figuur eerst stil; de afspeelknop laat hem bewegen.
+    if (source.figure && canShowFigure()) return <div className={`relative overflow-hidden bg-surface ${className}`}><Figure key={exercise.id} id={exercise.id} name={exercise.name} still={source.start} underBar={compactWhenShort} /></div>
     // Zonder beweging: begin en eind naast elkaar, zodat de oefening leesbaar blijft.
     if (still) {
       return (
@@ -33,7 +35,6 @@ export function ExerciseMedia({ exercise, variant, className = '', compactWhenSh
         </div>
       )
     }
-    if (source.figure && canShowFigure()) return <div className={`relative overflow-hidden bg-surface ${className}`}><Figure key={exercise.id} id={exercise.id} name={exercise.name} still={source.start} underBar={compactWhenShort} /></div>
     return (
       <div role="img" aria-label={exercise.name} className={`relative overflow-hidden bg-surface ${className}`}>
         <img key={source.start} src={source.start} alt="" onError={onError} className={img} />
