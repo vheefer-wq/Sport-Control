@@ -1,5 +1,5 @@
 import { MotionConfig } from 'motion/react'
-import { Component, useEffect, type ReactNode } from 'react'
+import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { AppDataContext, useAppData, useLoadAppData } from './data/hooks.ts'
 import { repo } from './data/repo.ts'
@@ -23,7 +23,16 @@ const SETTINGS: SettingId[] = ['spiergroepen', 'ervaring', 'apparaten', 'oefenin
 export function App() {
   const { ready, data } = useLoadAppData()
   // Hier, zodat de app al vanaf de eerste keer openen offline werkt, ook tijdens de vragen.
-  const { needRefresh: [updateReady], updateServiceWorker } = useRegisterSW()
+  const [registration, setRegistration] = useState<ServiceWorkerRegistration | undefined>()
+  const { needRefresh: [updateReady], updateServiceWorker } = useRegisterSW({ onRegisteredSW: (_, r) => setRegistration(r) })
+  // Een app op het beginscherm wordt zelden echt herladen. Kijk daarom bij elk openen of er iets nieuws is.
+  useEffect(() => {
+    if (!registration) return
+    const check = () => { if (!document.hidden && navigator.onLine) registration.update().catch(() => undefined) }
+    const timer = setInterval(check, 15 * 60_000)
+    document.addEventListener('visibilitychange', check)
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', check) }
+  }, [registration])
   useEffect(() => { if (ready) document.getElementById('splash')?.remove() }, [ready])
   const hasData = data !== null
   useEffect(() => { if (hasData) void requestPersistence() }, [hasData])
@@ -53,6 +62,21 @@ function Router({ onUpdate }: { onUpdate: (() => void) | null }) {
     return () => { stopped = true }
   }, [lost])
 
+  // Een nieuwe versie gaat er vanzelf in, maar nooit tijdens een training of halverwege een keuze.
+  const busy = active !== null || section === 'training' || section === 'plan' || (section === 'profiel' && detail !== undefined)
+  const waiting = onUpdate !== null && !busy
+  const update = useRef(onUpdate)
+  useEffect(() => { update.current = onUpdate })
+  useEffect(() => {
+    if (!waiting) return
+    const timer = setInterval(() => {
+      if (document.querySelector('dialog[open]')) return
+      clearInterval(timer)
+      update.current?.()
+    }, 700)
+    return () => clearInterval(timer)
+  }, [waiting])
+
   if (section === 'training') return active ? <Workout session={active} /> : null
   if (section === 'resultaat' && detail) return <Summary key={detail} sessionId={detail} />
   if (section === 'plan') return <Onboarding current={{ profile, prefs, program }} />
@@ -69,7 +93,7 @@ function Router({ onUpdate }: { onUpdate: (() => void) | null }) {
         {tab === 'voortgang' && (detail ? <ExerciseProgress key={detail} id={detail} /> : <Progress />)}
         {tab === 'profiel' && <Profile />}
       </div>
-      {onUpdate && <UpdateBar onUpdate={onUpdate} />}
+      {onUpdate && active && <UpdateBar onUpdate={onUpdate} />}
       <nav aria-label={t.tabs.label} className="fixed inset-x-0 bottom-0 z-20 bg-bg pb-safe">
         <ul className="mx-auto flex max-w-[560px]">
           {TABS.map((x) => (
@@ -86,7 +110,7 @@ function Router({ onUpdate }: { onUpdate: (() => void) | null }) {
   )
 }
 
-/** Nieuwe versie: nooit ongevraagd herladen, en nooit tijdens een training. */
+/** Blijft staan zolang er een training loopt; daarna gaat de nieuwe versie er vanzelf in. */
 function UpdateBar({ onUpdate }: { onUpdate: () => void }) {
   return (
     <div className="fixed inset-x-4 bottom-[calc(80px+var(--safe-bottom))] z-20 mx-auto flex max-w-[528px] items-center justify-between rounded-[var(--radius-control)] bg-raised py-2 pr-2 pl-5" role="status">

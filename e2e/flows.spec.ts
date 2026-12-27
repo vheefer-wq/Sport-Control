@@ -95,6 +95,8 @@ test('ongedaan maken, corrigeren, overslaan, vervangen en rust aanpassen', async
 })
 
 test('hele training: opwarmset, afronden, resultaat en doorgeschoven rij', async ({ page }) => {
+  // Zonder videokaart tekent de testbrowser het 3D-beeld traag; hier gaat het om de sets.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await importBackup(page, await onboardThenSeed(page))
