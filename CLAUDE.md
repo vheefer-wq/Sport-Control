@@ -90,6 +90,7 @@ Gebruik: telefoon, in de sportschool, één hand, weinig aandacht, soms geen int
 - **Records**: de eerste training van een oefening is het ijkpunt en geeft geen record. Per oefening hooguit één groot moment per training.
 - **Wijzigen van dagen, apparaten of aantallen** bouwt het schema opnieuw op, met behoud van hoofdoefeningen die nog kunnen. Bij eigen aanpassingen vraagt de app eerst bevestiging.
 - **Privé en openbaar gescheiden**: de privébuild staat in `dist-prive/`, zodat `dist/` altijd veilig te publiceren is.
+- **Online via GitHub Pages** (`.github/workflows/pages.yml`), alleen de openbare build. De repository is openbaar bedoeld: nooit externe foto's, sleutels of persoonlijke gegevens committen.
 - **Lage schermen** (tot 720 px hoog) tonen in de training geen techniekpunten naast het beeld; die staan onder Techniek.
 - **Zin bovenaan Voortgang** kiest liever een samengestelde oefening dan een isolatieoefening.
 - **TypeScript 5.9** in plaats van 7, omdat typescript-eslint 7 nog niet ondersteunt. Playwright staat vast op 1.63 vanwege de browser in de ontwikkelomgeving.

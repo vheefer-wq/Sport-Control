@@ -24,9 +24,9 @@ Bekijken: `npm run preview` of `npm run preview:prive`.
 
 ## Online zetten
 
-De app is een map met losse bestanden. Zet de inhoud van `dist/` op een host met HTTPS, bijvoorbeeld Cloudflare Pages of Netlify (map slepen is genoeg, er is geen server nodig).
+Dit gaat via GitHub Pages, gratis bij een openbare repository. Eenmalig: Settings, Pages, Source op GitHub Actions. Daarna zet elke push de nieuwe versie online (`.github/workflows/pages.yml`).
 
-Met Netlify gaat het vanzelf: koppel de GitHub-repository, `netlify.toml` bevat de instellingen. Elke push naar de gekozen branch wordt dan een update.
+Een andere host met HTTPS kan ook: plaats daar de inhoud van `dist/`. Er is geen server nodig.
 
 `dist-prive/` bevat externe foto's. Zet die alleen achter een inlog of wachtwoord van je host, nooit op een openbaar adres.
 

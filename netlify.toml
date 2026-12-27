@@ -1,7 +1,0 @@
-# Bouwt altijd de openbare versie, zonder externe foto's.
-[build]
-  command = "npm run build && npm run check:public"
-  publish = "dist"
-
-[build.environment]
-  NODE_VERSION = "22"
