@@ -104,7 +104,7 @@ export function WeekStep({ profile, onChange }: StepProps) {
                       )
                     })}
                   </div>
-                  <Button variant="quiet" icon="swap" className="mt-1.5 w-full" onClick={() => setMoving(d)}>{s.otherDay}</Button>
+                  <Button variant="quiet" icon="kalender" className="mt-1.5 w-full" onClick={() => setMoving(d)}>{s.otherDay}</Button>
                 </div>
               )}
             </li>

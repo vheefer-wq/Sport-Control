@@ -1,6 +1,6 @@
 import { addDays, toISO } from '../engine/dates.ts'
 import { workoutMinutes } from '../engine/duration.ts'
-import { generateProgram, sortWorkout } from '../engine/generator.ts'
+import { generateProgram, nextExercise, sortWorkout } from '../engine/generator.ts'
 import { advise, configFor } from '../engine/progression.ts'
 import { completeInQueue, hasFixedDays, moveFixedDay, moveTrainingDay, promoteInQueue, skipFixedDay, swapProgramDays, swapWeekdays } from '../engine/schedule.ts'
 import { afterSet, dayOfSession, moveInGroups, moveItem, nextOpen, recheckEntry } from '../engine/session.ts'
@@ -231,6 +231,18 @@ export function createActions(repo: Repository, now: () => number = Date.now) {
         await editDay(dayId, (d) => ({ ...d, exercises: d.exercises.map((p) => (p.uid === uid ? (p.exerciseId === exerciseId ? withoutOnce(p) : { ...p, onceId: exerciseId }) : p)) }), false)
       }
     }),
+    /** Eén tik: de volgende passende oefening, voortaan op deze dag. Geeft terug wat er stond, om het ongedaan te maken. */
+    swapInDay: (dayId: string, uid: string): Promise<PlannedExercise | null> => repo.transaction(async () => {
+      const day = (await programOf()).days.find((d) => d.id === dayId)
+      const old = day?.exercises.find((p) => p.uid === uid)
+      if (!day || !old) return null
+      const { equipment, experience } = await profileOf()
+      const next = nextExercise(old.onceId ?? old.exerciseId, day.exercises.flatMap((p) => (p.uid === uid ? [] : [p.exerciseId, p.onceId ?? p.exerciseId])), EXERCISES, equipment, await repo.listPrefs(), experience)
+      if (!next) return null
+      await setPlanned(dayId, { ...withoutOnce(old), exerciseId: next.id })
+      return old
+    }),
+    undoSwap: (dayId: string, old: PlannedExercise) => setPlanned(dayId, old),
     /** Nooit meer tonen, met direct een vervanger in het schema en eventueel in de lopende training. */
     excludeExercise: async (exerciseId: string, replacement: string) => repo.transaction(async () => {
       await replaceAlways(exerciseId, replacement)
@@ -273,6 +285,10 @@ export function createActions(repo: Repository, now: () => number = Date.now) {
       const next = generateProgram({ library: EXERCISES, profile: await profileOf(), prefs: await repo.listPrefs(), block: program.block + 1, blockStart })
       await repo.saveProgram({ ...next, queue: program.queue, dayOverrides: program.dayOverrides })
     }),
+  }
+
+  function setPlanned(dayId: string, planned: PlannedExercise): Promise<void> {
+    return editDay(dayId, (d) => ({ ...d, exercises: d.exercises.map((p) => (p.uid === planned.uid ? planned : p)) }))
   }
 
   function withoutOnce(p: PlannedExercise): PlannedExercise {

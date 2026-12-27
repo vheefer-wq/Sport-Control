@@ -17,6 +17,7 @@ import { go } from '../ui/router.ts'
 import { ExerciseRow, MuscleGroups } from './exerciseParts.tsx'
 import { ExerciseSheet } from './ExerciseSheet.tsx'
 import { MoveSheet } from './MoveSheet.tsx'
+import { useSwap } from './useSwap.tsx'
 
 export function Today() {
   const { profile, program, prefs, sessions, active } = useAppData()
@@ -27,6 +28,7 @@ export function Today() {
   const doneToday = plan[0]?.status === 'gedaan' ? sessions.find((s) => s.id === plan[0]!.sessionId) : undefined
   const upcoming = plan.find((d) => d.status === 'gepland')
   const day = program.days.find((d) => d.id === (active?.dayId ?? upcoming?.dayId ?? program.queue[0])) ?? program.days[0]!
+  const { swapButton, swapToast } = useSwap(day)
   const isToday = upcoming?.date === today
 
   const items = active
@@ -72,7 +74,7 @@ export function Today() {
           ) : (
             <>
               <Button variant="primary" size="lg" onClick={() => void start()}>{active ? t.today.resume : t.today.start}</Button>
-              {!active && <Button variant="quiet" icon="swap" className="mt-1 w-full" onClick={() => setMoving({ date: today, dayId: day.id })}>{t.move.button}</Button>}
+              {!active && <Button variant="quiet" icon="kalender" className="mt-1 w-full" onClick={() => setMoving({ date: today, dayId: day.id })}>{t.move.button}</Button>}
             </>
           )}
         </div>
@@ -87,7 +89,7 @@ export function Today() {
               return (
                 <li key={m.date} className="flex min-h-[64px] items-center justify-between gap-4">
                   <span className="min-w-0"><span className="block font-[680]">{name}</span><span className="label">{t.weekday(weekdayOf(m.date))}</span></span>
-                  <span className="flex shrink-0 gap-1"><IconButton icon="swap" label={t.move.title(name)} onClick={() => setMoving(m)} /><Button aria-label={t.today.openLabel(name)} onClick={() => void start(m.dayId)}>{t.today.openStart}</Button></span>
+                  <span className="flex shrink-0 gap-1"><IconButton icon="kalender" label={t.move.title(name)} onClick={() => setMoving(m)} /><Button aria-label={t.today.openLabel(name)} onClick={() => void start(m.dayId)}>{t.today.openStart}</Button></span>
                 </li>
               )
             })}
@@ -103,11 +105,12 @@ export function Today() {
             const showWeight = advice?.weight != null && (advice.weight > 0 || e.weightMode !== 'lichaam')
             return (
               <ExerciseRow key={item.uid} exercise={e} onClick={() => setOpen(item.uid)} label={`${e.name}, ${t.exercise.plan(e, item.config.sets, item.config.repMin, item.config.repMax)}`}
-                trailing={item.status === 'klaar' ? <Icon name="check" /> : undefined}
+                trailing={active ? item.status === 'klaar' && <Icon name="check" /> : swapButton(item.uid)}
                 meta={<>{t.exercise.plan(e, item.config.sets, item.config.repMin, item.config.repMax)}{showWeight && <span className="text-ink">, {t.weight(e, advice!.weight!)}</span>}{item.once && <span className="block">{t.today.once}</span>}{item.status === 'overgeslagen' && <span className="block">{t.workout.skipped}</span>}</>} />
             )
           }} />
       </section>
+      {swapToast}
       {moving && <MoveSheet {...moving} onClose={() => setMoving(null)} />}
       {open && (() => {
         const item = items.find((i) => i.uid === open)

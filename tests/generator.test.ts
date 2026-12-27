@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { PRESETS } from '../src/data/equipment.ts'
 import { EXERCISES, getExercise } from '../src/data/exercises.ts'
 import { allMuscles, defaultCounts, defaultDuration, suggestFit, workoutMinutes } from '../src/engine/duration.ts'
-import { alternatives, canDo, clashes, generateProgram } from '../src/engine/generator.ts'
+import { alternatives, canDo, clashes, generateProgram, nextExercise } from '../src/engine/generator.ts'
 import { configFor } from '../src/engine/progression.ts'
 import { EQUIPMENT, groupOf, MUSCLES, type Equipment, type Experience, type ExercisePrefs, type Profile, type Program, type Weekday } from '../src/engine/types.ts'
 import { profile } from './helpers.ts'
@@ -134,6 +134,32 @@ describe('vervangen', () => {
     const alts = alternatives('schuin-dumbbell', ['schuin-dumbbell', 'bankdrukken-dumbbell'], EXERCISES, PRESETS.dumbbells, [], 'beginner')
     expect(alts.map((a) => a.id)).not.toContain('bankdrukken-dumbbell')
     expect(alts.every((e) => canDo(e, PRESETS.dumbbells))).toBe(true)
+  })
+})
+
+describe('vervangen met één tik', () => {
+  const next = (id: string, inDay: string[], equipment: Equipment[] = PRESETS.sportschool, prefs: ExercisePrefs[] = []) => nextExercise(id, inDay, EXERCISES, equipment, prefs, 'gemiddeld')
+  it('doortikken laat elke mogelijkheid één keer zien en komt weer terug', () => {
+    const seen = ['bankdrukken']
+    for (let i = 0; i < 40; i++) { const e = next(seen.at(-1)!, ['roeien-halterstang'])!; if (e.id === seen[0]) break; seen.push(e.id) }
+    expect(new Set(seen).size).toBe(seen.length)
+    expect(seen.length).toBeGreaterThan(5)
+    expect(next(seen.at(-1)!, ['roeien-halterstang'])!.id).toBe('bankdrukken')
+    expect(getExercise(seen[1]!).pattern).toBe('horizontale-druk')
+  })
+  it('blijft bij de spiergroep en apparaten, nooit dubbel of verborgen', () => {
+    for (const equipment of Object.values(PRESETS)) for (const day of make(profile({ equipment, trainingDays: days(4), perMuscle: allMuscles(2) })).days) {
+      const list = day.exercises.map((x) => x.exerciseId)
+      for (const id of list) {
+        const e = next(id, list.filter((x) => x !== id), equipment)
+        if (!e) continue
+        expect(list).not.toContain(e.id)
+        expect(groupOf(e.primary)).toBe(groupOf(getExercise(id).primary))
+        expect(canDo(e, equipment)).toBe(true)
+      }
+    }
+    const first = next('bankdrukken', [])!.id
+    expect(next('bankdrukken', [], PRESETS.sportschool, [{ exerciseId: first, excluded: true }])!.id).not.toBe(first)
   })
 })
 

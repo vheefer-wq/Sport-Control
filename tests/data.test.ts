@@ -74,6 +74,17 @@ describe('vervangen', () => {
     expect(after).toMatchObject({ exerciseId: original })
     expect(after.onceId).toBeUndefined()
   })
+  it('één tik vervangt alleen op die dag en is terug te draaien', async () => {
+    const before = (await repo.getProgram())!
+    const old = before.days[0]!.exercises[1]!
+    expect(await act.swapInDay('fullbody-a', old.uid)).toEqual(old)
+    const after = (await repo.getProgram())!
+    expect(after.days[0]!.exercises[1]!.exerciseId).not.toBe(old.exerciseId)
+    expect(after.days[0]!.exercises[1]!.uid).toBe(old.uid)
+    expect(after.days.slice(1)).toEqual(before.days.slice(1))
+    await act.undoSwap('fullbody-a', old)
+    expect((await repo.getProgram())!.days).toEqual(before.days)
+  })
   it('altijd geldt ook na opnieuw opbouwen, en terugzetten werkt', async () => {
     await act.excludeExercise('bankdrukken', 'chest-press')
     const all = async () => (await repo.getProgram())!.days.flatMap((d) => d.exercises.map((e) => e.exerciseId))

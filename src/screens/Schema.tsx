@@ -18,6 +18,7 @@ import { back, go } from '../ui/router.ts'
 import { ExerciseRow, MuscleGroups } from './exerciseParts.tsx'
 import { ExerciseSheet } from './ExerciseSheet.tsx'
 import { MoveSheet } from './MoveSheet.tsx'
+import { useSwap } from './useSwap.tsx'
 
 export function Schema() {
   const { profile, program, prefs, sessions, active } = useAppData()
@@ -62,7 +63,7 @@ export function Schema() {
                 </span>
                 {session ? <span className="grid size-9 place-items-center rounded-full bg-ink text-bg"><Icon name="check" size={20} /></span> : day && <BodyMap primary={day.muscles} view={day.kind === 'eigen' ? bestView(day.muscles) : day.kind === 'pull' ? 'achter' : 'voor'} className="h-[60px]" label="" />}
               </button>
-              {day && !session && !(active && isToday) ? <IconButton icon="swap" className="mr-2" label={`${t.move.title(name)}, ${t.date(d.date)}`} onClick={() => setMoving({ date: d.date, dayId: day.id })} /> : <span className="w-14 shrink-0" />}
+              {day && !session && !(active && isToday) ? <IconButton icon="kalender" className="mr-2" label={`${t.move.title(name)}, ${t.date(d.date)}`} onClick={() => setMoving({ date: d.date, dayId: day.id })} /> : <span className="w-14 shrink-0" />}
             </li>
           )
         })}
@@ -74,7 +75,7 @@ export function Schema() {
           <ul>
             {missed.map((m) => {
               const name = t.dayName(program.days.find((d) => d.id === m.dayId)!)
-              return <li key={m.date} className="flex min-h-[64px] items-center justify-between"><span><span className="block font-[680]">{name}</span><span className="label">{t.weekday(weekdayOf(m.date))}</span></span><IconButton icon="swap" className="mr-2" label={`${t.move.title(name)}, ${t.date(m.date)}`} onClick={() => setMoving(m)} /></li>
+              return <li key={m.date} className="flex min-h-[64px] items-center justify-between"><span><span className="block font-[680]">{name}</span><span className="label">{t.weekday(weekdayOf(m.date))}</span></span><IconButton icon="kalender" className="mr-2" label={`${t.move.title(name)}, ${t.date(m.date)}`} onClick={() => setMoving(m)} /></li>
             })}
           </ul>
         </section>
@@ -121,6 +122,7 @@ export function DayScreen({ date }: { date: ISODate }) {
   const plan = buildSchedule(program, profile.trainingDays, sessions, today, horizon, today)
   const info = plan.find((d) => d.date === date)
   const day = program.days.find((d) => d.id === info?.dayId)
+  const { swapButton, swapToast } = useSwap(day)
   const leave = () => back('schema')
 
   if (!day) {
@@ -163,8 +165,8 @@ export function DayScreen({ date }: { date: ISODate }) {
           const c = configOf(p)
           const i = day.exercises.indexOf(p)
           return (
-            <ExerciseRow key={p.uid} compact={editing} exercise={e} onClick={() => setOpen(p.uid)} meta={<>{t.exercise.plan(e, c.sets, c.repMin, c.repMax)}{p.onceId && <span className="block">{t.today.once}</span>}{p.role === 'hoofd' && !p.onceId && <span className="block">{t.exercise.main}</span>}</>}
-              trailing={editing && <span className="flex">
+            <ExerciseRow key={p.uid} compact={editing} exercise={e} onClick={() => setOpen(p.uid)} meta={<>{t.exercise.plan(e, c.sets, c.repMin, c.repMax)}{p.onceId && <span className="block">{t.today.once}</span>}{p.role === 'hoofd' && !p.onceId && e.type === 'samengesteld' && <span className="block">{t.exercise.main}</span>}</>}
+              trailing={!editing ? swapButton(p.uid) : <span className="flex">
                 <IconButton size={20} className="!w-11" icon="up" label={t.workout.moveUp(e.name)} disabled={i === 0} onClick={() => void actions.reorderInDay(day.id, i, -1)} />
                 <IconButton size={20} className="!w-11" icon="down" label={t.workout.moveDown(e.name)} disabled={i === day.exercises.length - 1} onClick={() => void actions.reorderInDay(day.id, i, 1)} />
                 <IconButton size={20} className="!w-11" icon="trash" label={`${t.remove}: ${e.name}`} disabled={day.exercises.length === 1} onClick={() => void actions.removeFromDay(day.id, p.uid)} />
@@ -173,11 +175,12 @@ export function DayScreen({ date }: { date: ISODate }) {
         }} />
       <div className="mt-5 flex flex-col gap-2 px-5">
         <Button icon="plus" onClick={() => setSheet('toevoegen')}>{t.schema.add}</Button>
-        <Button icon="swap" onClick={() => setSheet('verschuif')}>{t.move.button}</Button>
+        <Button icon="kalender" onClick={() => setSheet('verschuif')}>{t.move.button}</Button>
         {!hasFixedDays(program.days) && program.queue[0] !== day.id && !active && <Button icon="up" onClick={() => void actions.promoteDay(day.id).then(leave)}>{t.schema.first}</Button>}
         <Button variant="primary" size="lg" className="mt-2" onClick={() => void start()}>{active ? t.today.resume : t.schema.trainNow}</Button>
       </div>
 
+      {swapToast}
       {sheet === 'verschuif' && <MoveSheet date={date} dayId={day.id} onClose={() => setSheet(null)} onMoved={(to) => (to ? go(`schema/${to}`, true) : leave())} />}
       {sheet === 'toevoegen' && <AddExercise inDay={inDay} onClose={() => setSheet(null)} onAdd={(id) => { void actions.addToDay(day.id, id); setSheet(null) }} />}
       {opened && <ExerciseSheet exerciseId={opened.onceId ?? opened.exerciseId} dayId={day.id} plannedUid={opened.uid} inWorkout={inDay} onClose={() => setOpen(null)} />}

@@ -17,6 +17,7 @@ const PATHS = {
   more: <><circle cx="5" cy="12" r="1.200" fill="currentColor" /><circle cx="12" cy="12" r="1.200" fill="currentColor" /><circle cx="19" cy="12" r="1.200" fill="currentColor" /></>,
   undo: <path d="M9 5L4 10l5 5M4.500 10H14a5.500 5.500 0 010 11h-3" />,
   list: <path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" />,
+  kalender: <path d="M5 6.500h14V20H5zM5 11h14M9 3.500v5M15 3.500v5" />,
   swap: <path d="M4 8h14l-4-4M20 16H6l4 4" />,
   skip: <path d="M5 5l9 7-9 7zM19 5v14" />,
   later: <><circle cx="12" cy="12" r="8" /><path d="M12 7.500V12l3 2.500" /></>,

@@ -180,7 +180,8 @@ export function SubHeader({ title, onBack, action }: { title?: string; onBack: (
   )
 }
 
-export function Toast({ message, onDone }: { message: string; onDone: () => void }) {
-  useEffect(() => { const id = setTimeout(onDone, 3200); return () => clearTimeout(id) }, [message, onDone])
-  return <div role="status" className="fixed inset-x-5 bottom-[calc(96px+var(--safe-bottom))] z-40 mx-auto max-w-[520px] rounded-[var(--radius-control)] bg-ink px-5 py-4 font-[620] text-bg">{message}</div>
+export function Toast({ message, action, onDone }: { message: string; action?: { label: string; onClick: () => void }; onDone: () => void }) {
+  const time = action ? 6000 : 3200
+  useEffect(() => { const id = setTimeout(onDone, time); return () => clearTimeout(id) }, [message, time, onDone])
+  return <div className="fixed inset-x-5 bottom-[calc(96px+var(--safe-bottom))] z-40 mx-auto max-w-[520px] flex items-center rounded-[var(--radius-control)] bg-ink font-[620] text-bg"><span role="status" className="min-w-0 flex-1 px-5 py-4">{message}</span>{action && <button type="button" onClick={action.onClick} className="press min-h-14 shrink-0 px-5 font-[720] underline underline-offset-4">{action.label}</button>}</div>
 }

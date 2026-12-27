@@ -206,6 +206,7 @@ export const t = {
   },
 
   replace: {
+    swapped: (from: string, to: string) => `${from} is nu ${to}`, undo: 'Terug',
     title: (name: string) => `Vervang ${name}`, pick: 'Zelfde spiergroep en beweging waar dat kan.', none: 'Met jouw apparaten is er geen alternatief dat nog niet in deze training zit.',
     fewer: 'Meer alternatieven zijn er niet met jouw apparaten.',
     scope: 'Hoe lang?', today: 'Alleen vandaag', always: 'Altijd', never: (name: string) => 'Nooit meer tonen: ' + name,

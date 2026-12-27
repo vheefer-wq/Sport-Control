@@ -280,6 +280,30 @@ test('elke dag toont per spiergroep wat je doet', async ({ page }) => {
   await check()
 })
 
+test('oefening op een dag vervangen met één tik, en terug', async ({ page }) => {
+  await onboard(page)
+  for (const url of ['/#/vandaag', '/#/schema']) {
+    await page.goto(url)
+    if (url.endsWith('schema')) await page.getByRole('main').getByRole('listitem').first().getByRole('button').first().click()
+    const row = page.getByRole('region', { name: 'Borst', exact: true }).getByRole('listitem').first()
+    const name = row.locator('.title')
+    const old = await name.innerText()
+    await row.getByRole('button', { name: /^Vervang/ }).click()
+    await expect(name).not.toHaveText(old)
+    await expect(page.getByRole('status').filter({ hasText: `${old} is nu ${await name.innerText()}` })).toBeVisible()
+    await page.getByRole('button', { name: 'Terug', exact: true }).last().click()
+    await expect(name).toHaveText(old)
+  }
+  // Zonder terug blijft de nieuwe staan.
+  const row = page.getByRole('region', { name: 'Borst', exact: true }).getByRole('listitem').first()
+  const old = await row.locator('.title').innerText()
+  await row.getByRole('button', { name: /^Vervang/ }).click()
+  await expect(row.locator('.title')).not.toHaveText(old)
+  const chosen = await row.locator('.title').innerText()
+  await page.reload()
+  await expect(row.locator('.title')).toHaveText(chosen)
+})
+
 test('schema: dag verschuiven en oefening voor altijd vervangen', async ({ page }) => {
   await onboard(page)
   await page.goto('/#/schema')
@@ -289,7 +313,7 @@ test('schema: dag verschuiven en oefening voor altijd vervangen', async ({ page 
   await expect(page.getByRole('heading', { level: 1, name: /Borst, rug/ })).toBeVisible()
   const first = page.getByRole('main').getByRole('listitem').first()
   const old = await first.locator('.title').innerText()
-  await first.getByRole('button').click()
+  await first.getByRole('button').first().click()
   await page.getByRole('button', { name: 'Vervang', exact: true }).click()
   await page.getByRole('dialog').getByRole('listitem').first().getByRole('button').click()
   await page.getByRole('button', { name: /^Altijd/ }).click()

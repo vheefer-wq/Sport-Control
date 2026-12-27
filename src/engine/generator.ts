@@ -238,4 +238,28 @@ export function alternatives(
     .slice(0, limit)
 }
 
+/**
+ * De volgende oefening bij een tik op vervangen. Alle mogelijkheden staan in een vaste kring, dus doortikken laat ze allemaal zien.
+ * Liefst dezelfde spier, een beweging die nog niet in de training zit en niet te moeilijk; anders wat er wel kan.
+ */
+export function nextExercise(exerciseId: string, inWorkout: string[], library: Exercise[], equipment: readonly Equipment[], prefs: ExercisePrefs[], experience: Experience): Exercise | null {
+  const current = library.find((e) => e.id === exerciseId)
+  if (!current) return null
+  const excluded = new Set(prefs.filter((p) => p.excluded).map((p) => p.exerciseId))
+  const others = library.filter((e) => e.id !== exerciseId && inWorkout.includes(e.id))
+  const possible = library.filter((e) => e.id !== exerciseId && groupOf(e.primary) === groupOf(current.primary) && !excluded.has(e.id) && canDo(e, equipment) && !others.includes(e))
+  const same = (e: Exercise) => e.primary === current.primary
+  const fresh = (e: Exercise) => !others.some((o) => clashes(o.pattern, e.pattern))
+  const easy = (e: Exercise) => e.level <= LEVEL[experience]
+  const pool = [
+    possible.filter((e) => same(e) && fresh(e) && easy(e)), possible.filter((e) => same(e) && fresh(e)),
+    possible.filter((e) => same(e) && easy(e)), possible.filter(easy), possible,
+  ].find((list) => list.length > 0)
+  if (!pool) return null
+  const patterns = [...new Set(library.map((e) => e.pattern))]
+  const rank = (e: Exercise) => (e.type === 'samengesteld' ? 0 : 1e6) + patterns.indexOf(e.pattern) * 1e4 + e.tier * 1e3 + library.indexOf(e)
+  const ring = pool.sort((a, b) => rank(a) - rank(b))
+  return ring.find((e) => rank(e) > rank(current)) ?? ring[0]!
+}
+
 export const BLOCK_WEEKS = 6
