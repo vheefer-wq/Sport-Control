@@ -54,7 +54,7 @@ Gebruik: telefoon, in de sportschool, één hand, weinig aandacht, soms geen int
 
 ## Trainingsregels
 
-- Spiergroepen: borst, rug, schouders, biceps, triceps, quadriceps, hamstrings, billen, kuiten, buik.
+- Spiergroepen (wens van de gebruiker, alleen deze zeven, in deze volgorde): borst, schouders, biceps, triceps, rug, benen, buik.
 - Indeling: 1-3 dagen full body A/B/C; 4 Boven/Onder x2; 5 Boven/Onder/Push/Pull/Benen; 6 Push/Pull/Benen x2.
 - Doorlopende rij: gemiste training schuift door, niets valt weg, geen verwijt.
 - 10-20 sets per spiergroep per week is het doel; alleen waarschuwen ver buiten bereik.
@@ -76,7 +76,8 @@ Gebruik: telefoon, in de sportschool, één hand, weinig aandacht, soms geen int
 
 ## Eigen keuzes
 
-- **Full body raakt niet elke spier elke keer.** Tien spiergroepen in één training past niet in een uur. A, B en C dekken samen alles; borst, rug en quadriceps komen steeds terug.
+- **Benen** is overal in de interface één spiergroep. Alleen het lichaamsbeeld en de oefenkeuze kennen `BodyPart` (quadriceps, hamstrings, billen, kuiten); `groupOf` vertaalt. Benen krijgt standaard meer oefeningen (2 of 4, maximaal 8) en twee hoofdoefeningen, zodat voor- en achterkant aan bod komen. Opslag versie 4 voegt oude keuzes samen (`migrate.ts`).
+- **Full body raakt niet elke spier elke keer**, dat past niet in een uur. A, B en C dekken samen alles; borst, rug en benen komen steeds terug.
 - **Standaardduur** is de kortste keuze vanaf 60 minuten waar het schema in past, zodat de standaardkeuzes altijd passen.
 - **Rij als lijst**: `program.queue` is een draaiende lijst. Een afgeronde training gaat naar achteren; al het andere houdt zijn plek.
 - **Voorrang adviezen**: zelf ingevuld gewicht, eerste keer, lange pauze, omhoog, omlaag, stilstand, gelijk.
@@ -85,7 +86,7 @@ Gebruik: telefoon, in de sportschool, één hand, weinig aandacht, soms geen int
 - **Lichaamsgewicht op de bovengrens**: doel gaat 1 herhaling per set verder; extra gewicht blijft de keuze van de gebruiker. Met extra gewicht gelden de gewone regels.
 - **Weerstandsbanden** hebben geen kg maar een sterkte van 1 tot 5. Ze tellen niet mee in volume en 1RM.
 - **Volume** telt per hand dubbel, en per kant dubbel. Eigen lichaamsgewicht telt niet mee, extra gewicht wel.
-- **Sets per spier**: primair telt 1, secundair een half.
+- **Sets per spier**: primair telt 1, secundair een half, per spiergroep hooguit één keer per set.
 - **Na 6 weken** stelt Schema nieuwe hoofdoefeningen voor; de gebruiker beslist.
 - **Records**: de eerste training van een oefening is het ijkpunt en geeft geen record. Per oefening hooguit één groot moment per training.
 - **Wijzigen van dagen, apparaten of aantallen** bouwt het schema opnieuw op, met behoud van hoofdoefeningen die nog kunnen. Bij eigen aanpassingen vraagt de app eerst bevestiging.

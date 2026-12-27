@@ -1,4 +1,4 @@
-import type { Equipment, Exercise, Load, Metric, Muscle, Pattern, WeightMode } from '../engine/types.ts'
+import type { Equipment, Exercise, Load, Metric, BodyPart, Pattern, WeightMode } from '../engine/types.ts'
 
 const BANK: Equipment[] = ['vlakke-bank', 'verstelbare-bank']
 
@@ -31,7 +31,7 @@ const S = 'samengesteld'
 const I = 'isolatie'
 
 function ex(
-  id: string, name: string, primary: Muscle, secondary: Muscle[], requires: (Equipment | Equipment[])[], pattern: Pattern,
+  id: string, name: string, primary: BodyPart, secondary: BodyPart[], requires: (Equipment | Equipment[])[], pattern: Pattern,
   type: Exercise['type'], form: keyof typeof FORM, options: Options, ...cues: string[]
 ): Exercise {
   const [load, weightMode] = FORM[form]

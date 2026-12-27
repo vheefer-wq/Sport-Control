@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { PRESETS } from '../src/data/equipment.ts'
 import { EXERCISES, getExercise } from '../src/data/exercises.ts'
-import { allMuscles, defaultDuration, suggestFit, workoutMinutes } from '../src/engine/duration.ts'
+import { allMuscles, defaultCounts, defaultDuration, suggestFit, workoutMinutes } from '../src/engine/duration.ts'
 import { alternatives, canDo, clashes, generateProgram } from '../src/engine/generator.ts'
 import { configFor } from '../src/engine/progression.ts'
-import { EQUIPMENT, MUSCLES, type Equipment, type Experience, type ExercisePrefs, type Profile, type Program, type Weekday } from '../src/engine/types.ts'
+import { EQUIPMENT, groupOf, MUSCLES, type Equipment, type Experience, type ExercisePrefs, type Profile, type Program, type Weekday } from '../src/engine/types.ts'
 import { profile } from './helpers.ts'
 
 const days = (n: number) => Array.from({ length: n }, (_, i) => i as Weekday)
@@ -28,7 +28,7 @@ describe('bibliotheek', () => {
   })
   it.each(Object.entries(PRESETS))('dekt elke spiergroep voor preset %s', (_, equipment) => {
     for (const m of MUSCLES) {
-      const patterns = new Set(EXERCISES.filter((e) => e.primary === m && canDo(e, equipment)).map((e) => e.pattern))
+      const patterns = new Set(EXERCISES.filter((e) => groupOf(e.primary) === m && canDo(e, equipment)).map((e) => e.pattern))
       expect(patterns.size, m).toBeGreaterThanOrEqual(2)
     }
   })
@@ -70,6 +70,15 @@ describe('schema', () => {
       const list = day.exercises.map((e) => getExercise(e.exerciseId))
       const rank = list.map((e) => (e.primary === 'buik' ? 3 : e.primary === 'kuiten' ? 2 : e.type === 'isolatie' ? 1 : 0))
       expect(rank).toEqual([...rank].sort())
+    }
+  })
+
+  it('benen: elke training voor- en achterkant, bij 5 oefeningen ook kuiten en billen in de week', () => {
+    for (const equipment of [PRESETS.sportschool, PRESETS.dumbbells]) {
+      const parts = make(profile({ equipment, trainingDays: days(4), perMuscle: { ...allMuscles(1), benen: 5 } })).days.filter((d) => d.muscles.includes('benen'))
+        .map((d) => new Set(d.exercises.map((e) => getExercise(e.exerciseId).primary)))
+      for (const p of parts) expect([...p]).toEqual(expect.arrayContaining(['quadriceps', 'hamstrings']))
+      expect([...new Set(parts.flatMap((p) => [...p]))]).toEqual(expect.arrayContaining(['quadriceps', 'hamstrings', 'billen', 'kuiten']))
     }
   })
 
@@ -119,7 +128,7 @@ describe('vervangen', () => {
 describe('duur', () => {
   it.each(Object.entries(PRESETS))('standaardkeuzes passen altijd: %s', (_, equipment) => {
     for (const experience of ['beginner', 'gemiddeld', 'gevorderd'] as const) for (let n = 1; n <= 6; n++) {
-      const p = profile({ equipment, experience, trainingDays: days(n), perMuscle: allMuscles(n <= 3 ? 1 : 2) })
+      const p = profile({ equipment, experience, trainingDays: days(n), perMuscle: defaultCounts(n <= 3 ? 1 : 2) })
       expect(longest(p), `${n} dagen, ${experience}`).toBeLessThanOrEqual(defaultDuration(longest(p)))
     }
   })

@@ -50,7 +50,7 @@ for (const [width, height] of [[360, 640], [390, 844], [430, 932]] as const) {
         if (i === 0) {
           for (const m of ['Borst', 'Schouders', 'Triceps']) await page.getByRole('button', { name: m, exact: true }).click()
           await page.getByRole('button', { name: /^Woensdag/ }).click()
-          for (const m of ['Quadriceps', 'Hamstrings', 'Billen', 'Buik']) await page.getByRole('button', { name: m, exact: true }).click()
+          for (const m of ['Benen', 'Buik']) await page.getByRole('button', { name: m, exact: true }).click()
           await checkLayout(page, 'spiergroepen gekozen')
           await shot(page, `${width}-02-spiergroepen-gekozen`)
         }
@@ -125,6 +125,10 @@ for (const [width, height] of [[360, 640], [390, 844], [430, 932]] as const) {
       await checkLayout(page, 'training')
       await shot(page, `${width}-40-training`)
       await mainButton(page).click()
+      // Per oefening is er hooguit één recordmoment; soms valt dat al bij deze set.
+      const record = page.getByText('Nieuw record')
+      const early = await record.waitFor({ timeout: 1000 }).then(() => true, () => false)
+      if (early) await shot(page, `${width}-45-record`)
       await page.waitForTimeout(2600)
       await checkLayout(page, 'rust')
       await shot(page, `${width}-41-rust`)
@@ -142,7 +146,7 @@ for (const [width, height] of [[360, 640], [390, 844], [430, 932]] as const) {
       // Een extra zware set geeft het recordmoment.
       for (let i = 0; i < 12; i++) await page.getByRole('button', { name: /^(Gewicht|herhalingen) omhoog$/ }).first().click()
       await mainButton(page).click()
-      if (SHOTS) { await expect(page.getByText('Nieuw record')).toBeVisible(); await page.screenshot({ path: `${SHOTS}/${width}-45-record-a.png` }); await page.waitForTimeout(300); await page.screenshot({ path: `${SHOTS}/${width}-45-record.png` }) }
+      if (!early) { await expect(record).toBeVisible(); await shot(page, `${width}-45-record`) }
     })
   })
 }

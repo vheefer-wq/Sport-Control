@@ -146,7 +146,7 @@ function Station({ session, entry, sets, onRecord }: { session: Session; entry: 
         <div className={`relative flex items-end justify-between gap-2 ${mediaFor(exercise) ? '-mt-7' : 'mt-2'}`}>
           <button type="button" onClick={() => setMenu('techniek')} className="press min-w-0 flex-1 py-1 text-left" aria-label={`${exercise.name}. ${t.workout.technique}`}>
             <h1 className="title text-[clamp(24px,7vw,28px)] [overflow-wrap:anywhere]">{exercise.name}</h1>
-            <p className="label mt-1"><span className="text-ink">{t.muscle(exercise.primary)}</span>{exercise.secondary.length > 0 && `, ${t.muscleList(exercise.secondary)}`}</p>
+            <p className="label mt-1"><span className="text-ink">{t.muscle(exercise.primary)}</span>{t.helping(exercise) && `, ${t.helping(exercise)}`}</p>
           </button>
           <IconButton icon="more" label={t.workout.more} className="-mr-3" onClick={() => setMenu('meer')} />
         </div>

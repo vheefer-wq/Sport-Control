@@ -3,7 +3,7 @@ import { getExercise } from '../data/exercises.ts'
 import { useAdvices, useAppData, useSets } from '../data/hooks.ts'
 import { toISO } from '../engine/dates.ts'
 import { newRecord, recordsOf, sessionVolume } from '../engine/stats.ts'
-import type { Muscle } from '../engine/types.ts'
+import type { BodyPart } from '../engine/types.ts'
 import { estimate1RM } from '../engine/weights.ts'
 import { t } from '../i18n/nl.ts'
 import { BodyMap } from '../ui/BodyMap.tsx'
@@ -37,7 +37,7 @@ export function Summary({ sessionId }: { sessionId: string }) {
   })
   const up = latest ? ids.flatMap((id) => (advices?.[id]?.kind === 'omhoog' ? [{ e: getExercise(id), a: advices[id]! }] : [])) : []
   const isFirst = earlier.length === 0
-  const primary = [...new Set(ids.map((id) => getExercise(id).primary))] as Muscle[]
+  const primary = [...new Set(ids.map((id) => getExercise(id).primary))] as BodyPart[]
   const secondary = [...new Set(ids.flatMap((id) => getExercise(id).secondary))].filter((m) => !primary.includes(m))
   const minutes = Math.max(1, Math.round(((session.finishedAt ?? session.startedAt) - session.startedAt) / 60_000))
   const stats: [string, string][] = [[t.summary.duration, String(minutes)], [t.summary.sets, String(work.length)], [t.summary.volume, t.whole(sessionVolume(work, getExercise))]]

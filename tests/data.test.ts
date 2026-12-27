@@ -118,6 +118,6 @@ describe('back-up', () => {
     await train('fullbody-a', 10, 62.5)
     const lines = (await exportCsv(repo)).trim().split('\r\n')
     expect(lines[0]).toContain('datum;training;oefening')
-    expect(lines[1]).toContain('Squat;Quadriceps;werkset;1;62,5;kg totaal;10')
+    expect(lines[1]).toContain('Squat;Benen;werkset;1;62,5;kg totaal;10')
   })
 })

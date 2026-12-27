@@ -9,7 +9,7 @@ export async function onboard(page: Page): Promise<number> {
   await tap('Begrepen, begin')
   await expect(page.getByRole('heading', { name: 'Wat train je per dag?' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Volgende', exact: true })).toBeDisabled()
-  for (const muscle of ['Borst', 'Rug', 'Quadriceps']) await tap(muscle)
+  for (const muscle of ['Borst', 'Rug', 'Benen']) await tap(muscle)
   await tap('Volgende')
   for (const title of ['Hoeveel doe je?', 'Waar train je?']) {
     await expect(page.getByRole('heading', { name: title })).toBeVisible()

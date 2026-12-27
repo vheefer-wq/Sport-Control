@@ -1,7 +1,7 @@
 import { addDays, DAY_MS, toISO, weekStart } from './dates.ts'
 import { totalReps, workingWeight } from './progression.ts'
 import type { Exercise, ExerciseSession, ISODate, Muscle, Program, Session, SetLog } from './types.ts'
-import { MUSCLES } from './types.ts'
+import { groupOf, MUSCLES } from './types.ts'
 import { estimate1RM, volumeOf } from './weights.ts'
 
 type Find = (id: string) => Exercise
@@ -61,12 +61,13 @@ export function sessionVolume(sets: SetLog[], find: Find): number {
 
 const emptyMuscles = (): Record<Muscle, number> => Object.fromEntries(MUSCLES.map((m) => [m, 0])) as Record<Muscle, number>
 
-/** Primair telt 1 per set, secundair een half. */
+/** Primair telt 1 per set, secundair een half. Een spiergroep telt per set hooguit één keer. */
 export function setsPerMuscle(items: { exercise: Exercise; sets: number }[]): Record<Muscle, number> {
   const total = emptyMuscles()
   for (const { exercise, sets } of items) {
-    total[exercise.primary] += sets
-    for (const m of exercise.secondary) total[m] += sets / 2
+    const main = groupOf(exercise.primary)
+    total[main] += sets
+    for (const m of new Set(exercise.secondary.map(groupOf))) if (m !== main) total[m] += sets / 2
   }
   return total
 }

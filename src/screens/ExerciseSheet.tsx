@@ -46,7 +46,7 @@ export function ExerciseSheet({ exerciseId, inWorkout, dayId, plannedUid, onClos
           <BodyMap primary={[e.primary]} secondary={e.secondary} className="h-[132px]" />
           <dl className="text-[15px]">
             <dt className="label">{t.exercise.primary}</dt><dd className="font-[650]">{t.muscle(e.primary)}</dd>
-            {e.secondary.length > 0 && <><dt className="label mt-2">{t.exercise.secondary}</dt><dd>{t.muscleList(e.secondary)}</dd></>}
+            {t.helping(e) && <><dt className="label mt-2">{t.exercise.secondary}</dt><dd>{t.helping(e)}</dd></>}
           </dl>
         </div>
       )}

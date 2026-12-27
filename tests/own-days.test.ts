@@ -2,7 +2,8 @@ import 'fake-indexeddb/auto'
 import Dexie from 'dexie'
 import { describe, expect, it } from 'vitest'
 import { createActions } from '../src/data/actions.ts'
-import { SportControlDB, upgradeProfile } from '../src/data/db.ts'
+import { SportControlDB } from '../src/data/db.ts'
+import { mergeProfile, upgradeProfile } from '../src/data/migrate.ts'
 import { daysComplete, defaultProfile, measureLongest, syncDayMuscles, withDefaults } from '../src/data/defaults.ts'
 import { PRESETS } from '../src/data/equipment.ts'
 import { EXERCISES, getExercise } from '../src/data/exercises.ts'
@@ -17,7 +18,7 @@ import { t } from '../src/i18n/nl.ts'
 import { NOW, profile, session } from './helpers.ts'
 
 const MON = '2026-06-15'
-const own = (over: Partial<Profile> = {}) => profile({ trainingDays: [0, 2, 4], dayMuscles: { 0: ['borst', 'triceps'], 2: ['quadriceps', 'kuiten'], 4: ['borst', 'rug'] }, perMuscle: allMuscles(2), ...over })
+const own = (over: Partial<Profile> = {}) => profile({ trainingDays: [0, 2, 4], dayMuscles: { 0: ['borst', 'triceps'], 2: ['benen', 'buik'], 4: ['borst', 'rug'] }, perMuscle: allMuscles(2), ...over })
 const make = (p: Profile, previous?: ReturnType<typeof generateProgram>, today = MON) => generateProgram({ library: EXERCISES, profile: p, blockStart: MON, today, previous })
 const done = (date: string, dayId: string) => ({ id: `s-${date}`, dayId, startedAt: fromISO(date).getTime(), finishedAt: fromISO(date).getTime() + 1 })
 
@@ -37,7 +38,7 @@ describe('zelf gekozen spiergroepen', () => {
   })
   it('gebruikt alleen eigen apparaten, zonder dubbele beweging, en meldt tekorten', () => {
     for (const equipment of Object.values(PRESETS)) for (const n of [1, 2, 3, 4]) {
-      const p = own({ equipment, perMuscle: allMuscles(n), dayMuscles: { 0: [...MUSCLES], 2: ['biceps'], 4: ['buik', 'billen'] } })
+      const p = own({ equipment, perMuscle: allMuscles(n), dayMuscles: { 0: [...MUSCLES], 2: ['biceps'], 4: ['buik', 'benen'] } })
       for (const day of make(p).days) {
         const list = day.exercises.map((e) => getExercise(e.exerciseId))
         expect(list.every((e) => canDo(e, equipment))).toBe(true)
@@ -68,7 +69,7 @@ describe('zelf gekozen spiergroepen', () => {
     const name = (muscles: Profile['dayMuscles'] extends infer D | null ? NonNullable<D>[keyof NonNullable<D>] : never) => t.dayName({ kind: 'eigen', variant: null, muscles })
     expect(name(['triceps', 'borst'])).toBe('Borst en triceps')
     expect(name(['borst', 'rug', 'schouders', 'biceps'])).toBe('Boven')
-    expect(name(['quadriceps', 'hamstrings', 'billen', 'buik'])).toBe('Onder')
+    expect(name(['benen'])).toBe('Benen')
     expect(name([...MUSCLES])).toBe('Full body')
   })
 })
@@ -96,7 +97,7 @@ describe('vaste dagen', () => {
   })
   it('een net toegevoegde dag telt niet als gemist', () => {
     const wed = addDays(MON, 2)
-    const changed = make(own({ dayMuscles: { 0: ['rug'], 2: ['quadriceps', 'kuiten'], 4: ['borst', 'rug'] } }), program, wed)
+    const changed = make(own({ dayMuscles: { 0: ['rug'], 2: ['benen', 'buik'], 4: ['borst', 'rug'] } }), program, wed)
     expect(openThisWeek(changed, [], wed)).toEqual([])
     expect(openThisWeek(make(own(), program, wed), [], wed)).toEqual([{ dayId: 'eigen-0', date: MON }])
   })
@@ -106,7 +107,7 @@ describe('vaste dagen', () => {
 })
 
 describe('eigen sets en herhalingen', () => {
-  const p = own({ goals: { quadriceps: { sets: 4, repMin: 8, repMax: 8 }, buik: { sets: 2, repMin: 12, repMax: 12 } } })
+  const p = own({ goals: { benen: { sets: 4, repMin: 8, repMax: 8 }, buik: { sets: 2, repMin: 12, repMax: 12 } } })
   const squat = getExercise('squat')
   it('gelden per spiergroep, behalve bij een eigen instelling; tijd blijft in seconden', () => {
     expect(configFor(squat, p)).toMatchObject({ sets: 4, repMin: 8, repMax: 8 })
@@ -147,24 +148,42 @@ describe('opslag', () => {
     expect(entry.config).toMatchObject({ sets: 4, repMin: 8, repMax: 8, restSec: 90 })
     expect(entry.advice).toMatchObject({ weight: 70, reps: [8, 8, 8, 8] })
   })
+  const old = { borst: 2, rug: 2, schouders: 2, biceps: 2, triceps: 2, quadriceps: 2, hamstrings: 2, billen: 1, kuiten: 1, buik: 2 }
   it('versie 2: één bereik wordt een doel per spiergroep', () => {
     const { goals: _g, ...v2 } = profile()
-    const next = upgradeProfile({ ...v2, repRange: { min: 8, max: 12 } })
+    const next = mergeProfile(upgradeProfile({ ...v2, perMuscle: old, dayMuscles: null, repRange: { min: 8, max: 12 } }))
     expect(next).not.toHaveProperty('repRange')
-    expect(next.goals.rug).toEqual({ sets: 3, repMin: 8, repMax: 12 })
+    expect(Object.keys(next.goals).sort()).toEqual([...MUSCLES].sort())
+    expect(next.goals.benen).toEqual({ sets: 3, repMin: 8, repMax: 12 })
+  })
+  it('versie 3: losse beenspieren worden benen, met evenveel oefeningen', () => {
+    const next = mergeProfile({ ...profile(), perMuscle: old, goals: { kuiten: { sets: 4 }, borst: { sets: 5 } }, dayMuscles: { 0: ['quadriceps', 'billen', 'buik'], 2: ['borst', 'kuiten'] } })
+    expect(next.dayMuscles).toEqual({ 0: ['benen', 'buik'], 2: ['borst', 'benen'] })
+    expect(next.goals).toEqual({ borst: { sets: 5 }, benen: { sets: 4 } })
+    expect(Object.keys(next.perMuscle).sort()).toEqual([...MUSCLES].sort())
+    expect(next.perMuscle.benen).toBe(3)
   })
   it('versie 1 wordt bijgewerkt, in de database en in een back-up', async () => {
-    const { dayMuscles: _a, goals: _b, ...v1 } = profile()
-    const old = new Dexie('oud')
-    old.version(1).stores({ profile: 'id', program: 'id', prefs: 'exerciseId', sessions: 'id, startedAt', sets: 'id, sessionId, exerciseId, doneAt' })
-    await old.table('profile').put(v1)
-    old.close()
-    const repo = createRepository(new SportControlDB('oud'))
-    expect(await repo.getProfile()).toEqual(profile())
-    await createActions(repo).saveProfileAndRebuild(profile())
-    const backup = await repo.exportAll()
-    const parsed = parseBackup(JSON.stringify({ ...backup, schemaVersion: 1, data: { ...backup.data, profile: [v1] } }))
-    expect(parsed.schemaVersion).toBe(3)
-    expect(parsed.data.profile[0]).toEqual(profile())
+    const act = createActions(createRepository(new SportControlDB('eigen-3')), () => NOW)
+    await act.saveProfileAndRebuild(profile())
+    await act.startWorkout('fullbody-a')
+    const backup = await createRepository(new SportControlDB('eigen-3')).exportAll()
+    const { dayMuscles: _a, goals: _b, ...base } = profile()
+    const v1 = { ...base, perMuscle: { ...old, quadriceps: 1, hamstrings: 1 } }
+    const program = { ...backup.data.program[0]!, days: backup.data.program[0]!.days.map((d) => ({ ...d, muscles: ['quadriceps', 'borst', 'kuiten'], exercises: d.exercises.map((e) => ({ ...e, muscle: e.muscle === 'benen' ? 'billen' : e.muscle })) })) }
+    const sessions = backup.data.sessions.map((s) => ({ ...s, entries: s.entries.map((e) => ({ ...e, muscle: e.muscle === 'benen' ? 'billen' : e.muscle })) }))
+    const legacy = new Dexie('oud')
+    legacy.version(1).stores({ profile: 'id', program: 'id', prefs: 'exerciseId', sessions: 'id, startedAt', sets: 'id, sessionId, exerciseId, doneAt' })
+    await legacy.table('profile').put(v1); await legacy.table('program').put(program); await legacy.table('sessions').bulkPut(sessions)
+    legacy.close()
+    const fromDb = (await createRepository(new SportControlDB('oud')).exportAll()).data
+    const parsed = parseBackup(JSON.stringify({ ...backup, schemaVersion: 1, data: { ...backup.data, profile: [v1], program: [program], sessions } }))
+    expect(parsed.schemaVersion).toBe(4)
+    for (const data of [fromDb, parsed.data]) {
+      expect(data.profile[0]).toEqual({ ...profile(), perMuscle: { borst: 2, rug: 2, schouders: 2, biceps: 2, triceps: 2, buik: 2, benen: 2 } })
+      expect(data.program[0]!.days[0]!.muscles).toEqual(['benen', 'borst'])
+      expect(data.program[0]!.days.flatMap((d) => d.exercises)).toEqual(backup.data.program[0]!.days.flatMap((d) => d.exercises))
+      expect(data.sessions).toEqual(backup.data.sessions)
+    }
   })
 })

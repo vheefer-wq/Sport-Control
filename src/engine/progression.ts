@@ -1,4 +1,5 @@
 import { DAY_MS } from './dates.ts'
+import { groupOf } from './types.ts'
 import type { Advice, Exercise, ExerciseConfig, ExercisePrefs, ExerciseSession, LoadStep, Profile } from './types.ts'
 import { nextUp, tenPercentLower } from './weights.ts'
 
@@ -8,7 +9,7 @@ export const STALL_SESSIONS = 4
 export const repStep = (exercise: Exercise): number => (exercise.metric === 'seconden' ? 5 : 1)
 
 export function configFor(exercise: Exercise, profile: Profile, prefs?: ExercisePrefs): ExerciseConfig {
-  const goal = profile.goals[exercise.primary]
+  const goal = profile.goals[groupOf(exercise.primary)]
   const range = exercise.metric === 'herhalingen' ? goal : undefined
   return {
     sets: prefs?.sets ?? goal?.sets ?? profile.sets,

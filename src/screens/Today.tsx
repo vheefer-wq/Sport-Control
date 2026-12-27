@@ -6,7 +6,7 @@ import { daysBetween, weekdayOf } from '../engine/dates.ts'
 import { configFor } from '../engine/progression.ts'
 import { buildSchedule, openThisWeek } from '../engine/schedule.ts'
 import { dayOfSession } from '../engine/session.ts'
-import type { Muscle } from '../engine/types.ts'
+import type { BodyPart } from '../engine/types.ts'
 import { t } from '../i18n/nl.ts'
 import { BodyMap } from '../ui/BodyMap.tsx'
 import { Button } from '../ui/controls.tsx'
@@ -34,7 +34,7 @@ export function Today() {
       return { uid: p.uid, id, once: Boolean(p.onceId), config: configFor(getExercise(id), profile, prefs.find((x) => x.exerciseId === id)), status: 'open' as const }
     })
   const advices = useAdvices(items.map((i) => i.id))
-  const primary = [...new Set(items.map((i) => getExercise(i.id).primary))] as Muscle[]
+  const primary = [...new Set(items.map((i) => getExercise(i.id).primary))] as BodyPart[]
   const secondary = [...new Set(items.flatMap((i) => getExercise(i.id).secondary))].filter((m) => !primary.includes(m))
 
   const missed = active ? [] : openThisWeek(program, sessions, today)

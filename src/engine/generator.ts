@@ -1,10 +1,10 @@
-import { MUSCLES } from './types.ts'
-import type { DayKind, Exercise, ExercisePrefs, Experience, Equipment, ISODate, Muscle, Pattern, PlannedExercise, Profile, Program, ProgramDay, Weekday } from './types.ts'
+import { groupOf, MUSCLES } from './types.ts'
+import type { BodyPart, DayKind, Exercise, ExercisePrefs, Experience, Equipment, ISODate, Muscle, Pattern, PlannedExercise, Profile, Program, ProgramDay, Weekday } from './types.ts'
 
 type DaySpec = { kind: DayKind; variant: string | null; index: number; muscles: Muscle[]; weekday?: Weekday }
 
 const UPPER: Muscle[] = ['borst', 'rug', 'schouders', 'biceps', 'triceps']
-const LOWER: Muscle[] = ['quadriceps', 'hamstrings', 'billen', 'kuiten', 'buik']
+const LOWER: Muscle[] = ['benen', 'buik']
 const PUSH: Muscle[] = ['borst', 'schouders', 'triceps']
 const PULL: Muscle[] = ['rug', 'biceps']
 
@@ -12,9 +12,9 @@ const PULL: Muscle[] = ['rug', 'biceps']
 export function splitFor(daysPerWeek: number): DaySpec[] {
   if (daysPerWeek <= 3) {
     return [
-      { kind: 'fullbody', variant: 'A', index: 0, muscles: ['quadriceps', 'borst', 'rug', 'hamstrings', 'schouders', 'triceps', 'buik'] },
-      { kind: 'fullbody', variant: 'B', index: 1, muscles: ['quadriceps', 'borst', 'rug', 'billen', 'schouders', 'biceps', 'kuiten'] },
-      { kind: 'fullbody', variant: 'C', index: 2, muscles: ['quadriceps', 'borst', 'rug', 'hamstrings', 'biceps', 'kuiten', 'buik'] },
+      { kind: 'fullbody', variant: 'A', index: 0, muscles: ['benen', 'borst', 'rug', 'schouders', 'triceps', 'buik'] },
+      { kind: 'fullbody', variant: 'B', index: 1, muscles: ['benen', 'borst', 'rug', 'schouders', 'biceps'] },
+      { kind: 'fullbody', variant: 'C', index: 2, muscles: ['benen', 'borst', 'rug', 'biceps', 'triceps', 'buik'] },
     ]
   }
   if (daysPerWeek === 4) {
@@ -37,7 +37,7 @@ export function splitFor(daysPerWeek: number): DaySpec[] {
 }
 
 /** Grote spiergroepen kiezen eerst een beweging. */
-const PICK_ORDER: Muscle[] = ['quadriceps', 'borst', 'rug', 'hamstrings', 'schouders', 'billen', 'triceps', 'biceps', 'kuiten', 'buik']
+const PICK_ORDER: Muscle[] = ['benen', 'borst', 'rug', 'schouders', 'triceps', 'biceps', 'buik']
 
 /** Voorstel voor zelf in te delen dagen, gelijk aan wat de app zelf zou kiezen. */
 export function proposeDayMuscles(trainingDays: Weekday[]): Partial<Record<Weekday, Muscle[]>> {
@@ -58,10 +58,12 @@ const PATTERNS: Record<Muscle, Pattern[][]> = {
   schouders: [['verticale-druk', 'zijwaarts', 'achterste-schouder', 'voorste-schouder'], ['zijwaarts', 'achterste-schouder', 'verticale-druk', 'voorste-schouder']],
   biceps: [['curl', 'hamercurl', 'gestrekte-curl', 'gesteunde-curl'], ['gestrekte-curl', 'hamercurl', 'curl', 'gesteunde-curl'], ['hamercurl', 'curl', 'gesteunde-curl', 'gestrekte-curl']],
   triceps: [['pushdown', 'overhead-extensie', 'liggende-extensie', 'dip', 'smalle-druk'], ['overhead-extensie', 'liggende-extensie', 'pushdown', 'dip', 'smalle-druk']],
-  quadriceps: [['squat', 'kniestrekking', 'beenpers', 'lunge'], ['beenpers', 'lunge', 'kniestrekking', 'squat'], ['squat', 'lunge', 'kniestrekking', 'beenpers']],
-  hamstrings: [['heupscharnier', 'beencurl', 'zwaai', 'eenbenig-scharnier'], ['beencurl', 'zwaai', 'eenbenig-scharnier', 'heupscharnier'], ['heupscharnier', 'beencurl', 'eenbenig-scharnier', 'zwaai']],
-  billen: [['heupstoot', 'abductie', 'kickback', 'opstap'], ['heupstoot', 'kickback', 'opstap', 'abductie']],
-  kuiten: [['kuit-gestrekt', 'kuit-gebogen', 'kuit-pers'], ['kuit-pers', 'kuit-gestrekt', 'kuit-gebogen'], ['kuit-gestrekt', 'kuit-pers', 'kuit-gebogen']],
+  // Voorkant, achterkant, billen en kuiten om en om, zodat elk aantal in balans is.
+  benen: [
+    ['squat', 'heupscharnier', 'kniestrekking', 'beencurl', 'kuit-gestrekt', 'heupstoot', 'beenpers', 'lunge', 'kuit-gebogen', 'abductie', 'kickback', 'opstap', 'eenbenig-scharnier', 'zwaai', 'kuit-pers'],
+    ['beenpers', 'heupstoot', 'beencurl', 'lunge', 'kuit-pers', 'kniestrekking', 'heupscharnier', 'squat', 'kuit-gestrekt', 'kickback', 'abductie', 'opstap', 'zwaai', 'eenbenig-scharnier', 'kuit-gebogen'],
+    ['squat', 'beencurl', 'lunge', 'heupscharnier', 'kuit-gestrekt', 'heupstoot', 'kniestrekking', 'beenpers', 'kuit-gebogen', 'opstap', 'abductie', 'kickback', 'eenbenig-scharnier', 'zwaai', 'kuit-pers'],
+  ],
   buik: [['crunch', 'plank', 'beenheffen', 'rotatie'], ['beenheffen', 'rotatie', 'crunch', 'plank'], ['plank', 'beenheffen', 'rotatie', 'crunch']],
 }
 
@@ -75,7 +77,7 @@ const COMPOUND_ORDER: Pattern[] = [
 const NEAR_EQUAL: [Pattern, Pattern][] = [['horizontale-druk', 'smalle-druk']]
 
 const LEVEL: Record<Experience, number> = { beginner: 1, gemiddeld: 2, gevorderd: 3 }
-const ISOLATION_ORDER: Muscle[] = ['borst', 'rug', 'schouders', 'quadriceps', 'hamstrings', 'billen', 'triceps', 'biceps', 'kuiten', 'buik']
+const ISOLATION_ORDER: BodyPart[] = ['borst', 'rug', 'schouders', 'quadriceps', 'hamstrings', 'billen', 'triceps', 'biceps', 'kuiten', 'buik']
 
 export const canDo = (exercise: Exercise, equipment: readonly Equipment[]): boolean =>
   exercise.requires.every((group) => group.some((item) => equipment.includes(item)))
@@ -152,11 +154,12 @@ export function generateProgram({ library, profile, prefs = [], block = 0, block
         for (const pattern of order) {
           if (found >= wanted) break
           if (picked.some((p) => clashes(p.pattern, pattern))) continue
-          const candidates = allowed.filter((e) => e.primary === muscle && e.pattern === pattern && e.level <= level)
+          const candidates = allowed.filter((e) => groupOf(e.primary) === muscle && e.pattern === pattern && e.level <= level)
           if (candidates.length === 0) continue
-          const main = found === 0 && candidates.some((e) => e.type === 'samengesteld')
+          // Benen krijgen twee hoofdoefeningen: voor- en achterkant.
+          const main = found < (muscle === 'benen' ? 2 : 1) && candidates.some((e) => e.type === 'samengesteld')
           const choice = main
-            ? pickMain(candidates, block, before?.exercises.find((p) => p.role === 'hoofd' && p.muscle === muscle)?.exerciseId)
+            ? pickMain(candidates, block, before?.exercises.find((p) => p.role === 'hoofd' && p.muscle === muscle && candidates.some((e) => e.id === p.exerciseId))?.exerciseId)
             : pickAccessory(candidates, used)
           let final = resolve(choice)
           if (final !== choice && picked.some((p) => p.id === final.id || clashes(p.pattern, final.pattern))) final = choice

@@ -8,7 +8,7 @@ import { configFor } from '../engine/progression.ts'
 import { blockFinished, buildSchedule, hasFixedDays } from '../engine/schedule.ts'
 import { dayOfSession } from '../engine/session.ts'
 import { plannedWeeklySets, volumeStatus } from '../engine/stats.ts'
-import { MUSCLES, type ISODate } from '../engine/types.ts'
+import { groupOf, MUSCLES, type ISODate } from '../engine/types.ts'
 import { num, t } from '../i18n/nl.ts'
 import { bestView, BodyMap } from '../ui/BodyMap.tsx'
 import { Button, IconButton, Sheet, SubHeader } from '../ui/controls.tsx'
@@ -177,7 +177,7 @@ function AddExercise({ inDay, onAdd, onClose }: { inDay: string[]; onAdd: (id: s
   const { profile, prefs } = useAppData()
   const [muscle, setMuscle] = useState<(typeof MUSCLES)[number]>('borst')
   const present = inDay.map(getExercise)
-  const options = EXERCISES.filter((e) => e.primary === muscle && canDo(e, profile.equipment) && !prefs.find((p) => p.exerciseId === e.id)?.excluded && !present.some((x) => clashes(x.pattern, e.pattern)))
+  const options = EXERCISES.filter((e) => groupOf(e.primary) === muscle && canDo(e, profile.equipment) && !prefs.find((p) => p.exerciseId === e.id)?.excluded && !present.some((x) => clashes(x.pattern, e.pattern)))
   return (
     <Sheet title={t.schema.addTitle} onClose={onClose}>
       <div className="mb-4 flex flex-wrap gap-1.5" role="radiogroup" aria-label={t.onboarding.perMuscle}>

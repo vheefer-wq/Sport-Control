@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { PRESETS, type PresetId } from '../data/equipment.ts'
 import { measureLongest, previewProgram, syncDayMuscles } from '../data/defaults.ts'
-import { allMuscles, DURATIONS, suggestFit, type FitSuggestion } from '../engine/duration.ts'
+import { allMuscles, DURATIONS, maxCount, suggestFit, type FitSuggestion } from '../engine/duration.ts'
 import { EQUIPMENT, MUSCLES, type Equipment, type ExercisePrefs, type Experience, type Muscle, type MuscleGoal, type Profile, type Program, type Weekday } from '../engine/types.ts'
 import { t } from '../i18n/nl.ts'
 import { bestView, BodyMap } from '../ui/BodyMap.tsx'
@@ -82,7 +82,7 @@ export function WeekStep({ profile, onChange }: StepProps) {
                     const on = muscles.includes(m)
                     return (
                       <button key={m} type="button" aria-pressed={on} onClick={() => set(d, on ? muscles.filter((x) => x !== m) : [...muscles, m])}
-                        className={`press flex min-h-[52px] items-center justify-between gap-1 rounded-[var(--radius-control)] px-3 text-left text-[15px] font-[650] ${on ? 'bg-ink text-bg' : 'bg-raised text-ink'}`}>
+                        className={`press flex min-h-[52px] items-center justify-between gap-1 rounded-[var(--radius-control)] px-3 text-left text-[15px] font-[650] last:col-span-2 ${on ? 'bg-ink text-bg' : 'bg-raised text-ink'}`}>
                         {t.muscle(m)}{on && <Icon name="check" size={18} className="shrink-0" />}
                       </button>
                     )
@@ -196,11 +196,11 @@ export function CountsStep({ profile, prefs = [], onChange }: StepProps & { pref
               </button>
               {expanded && (
                 <div className="px-4 pb-3">
-                  <div className="flex min-h-14 items-center justify-between"><span>{s.exercisesLabel}</span><Stepper label={`${name}, ${s.exercisesLabel}`} value={profile.perMuscle[m]} min={1} max={4} onChange={(n) => onChange({ perMuscle: { ...profile.perMuscle, [m]: n } })} /></div>
+                  <div className="flex min-h-14 items-center justify-between"><span>{s.exercisesLabel}</span><Stepper label={`${name}, ${s.exercisesLabel}`} value={profile.perMuscle[m]} min={1} max={maxCount(m)} onChange={(n) => onChange({ perMuscle: { ...profile.perMuscle, [m]: n } })} /></div>
                   <div className="flex min-h-14 items-center justify-between"><span>{s.setsLabel}</span><Stepper label={`${name}, ${s.setsLabel}`} value={goal.sets} min={1} max={8} onChange={(sets) => setGoal({ sets })} /></div>
                   <div className="flex min-h-14 items-center justify-between"><span>{s.repsLabel}</span><Stepper label={`${name}, ${s.repsLabel}`} value={goal.repMax ?? 10} min={1} max={50} format={() => reps ?? s.repsMixed} onChange={(n) => setGoal({ repMin: n, repMax: n })} /></div>
                   {m === 'buik' && <p className="label mt-1">{s.timeHint}</p>}
-                  {muscles.length > 1 && <Button className="mt-2 w-full" onClick={() => onChange({ perMuscle: allMuscles(profile.perMuscle[m]), goals: Object.fromEntries(MUSCLES.map((x) => [x, goal])) })}>{s.forAll}</Button>}
+                  {muscles.length > 1 && <Button className="mt-2 w-full" onClick={() => onChange({ perMuscle: Object.fromEntries(MUSCLES.map((x) => [x, Math.min(maxCount(x), profile.perMuscle[m])])) as Profile['perMuscle'], goals: Object.fromEntries(MUSCLES.map((x) => [x, goal])) })}>{s.forAll}</Button>}
                 </div>
               )}
             </li>

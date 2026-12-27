@@ -5,6 +5,7 @@ import { advise, configFor } from '../engine/progression.ts'
 import { completeInQueue, hasFixedDays, moveFixedDay, moveTrainingDay, promoteInQueue } from '../engine/schedule.ts'
 import { afterSet, dayOfSession, moveItem, nextOpen, recheckEntry } from '../engine/session.ts'
 import { newRecord, toExerciseSessions, type RecordKind } from '../engine/stats.ts'
+import { groupOf } from '../engine/types.ts'
 import type { Advice, ExercisePrefs, ISODate, PlannedExercise, Profile, Program, ProgramDay, Session, SessionEntry, SetLog } from '../engine/types.ts'
 import { loadFor } from '../engine/weights.ts'
 import { t } from '../i18n/nl.ts'
@@ -49,7 +50,7 @@ export function createActions(repo: Repository, now: () => number = Date.now) {
     const pref = (await repo.listPrefs()).find((p) => p.exerciseId === exerciseId)
     const advice = await adviceFor(exerciseId, skipSession)
     return {
-      uid: newId(), plannedUid: planned?.uid ?? null, exerciseId, muscle: exercise.primary, config: configFor(exercise, await profileOf(), pref),
+      uid: newId(), plannedUid: planned?.uid ?? null, exerciseId, muscle: groupOf(exercise.primary), config: configFor(exercise, await profileOf(), pref),
       advice, status: 'open', light: advice.kind === 'licht', draft: null, recordShown: false,
     }
   }
@@ -243,7 +244,7 @@ export function createActions(repo: Repository, now: () => number = Date.now) {
     reorderInDay: (dayId: string, index: number, delta: -1 | 1) => editDay(dayId, (d) => ({ ...d, exercises: moveItem(d.exercises, index, delta) })),
     removeFromDay: (dayId: string, uid: string) => editDay(dayId, (d) => (d.exercises.length > 1 ? { ...d, exercises: d.exercises.filter((p) => p.uid !== uid) } : d)),
     addToDay: (dayId: string, exerciseId: string) => editDay(dayId, (d) => ({
-      ...d, exercises: sortWorkout([...d.exercises, { uid: `${dayId}:extra:${newId()}`, exerciseId, muscle: getExercise(exerciseId).primary, role: 'aanvullend' }], getExercise),
+      ...d, exercises: sortWorkout([...d.exercises, { uid: `${dayId}:extra:${newId()}`, exerciseId, muscle: groupOf(getExercise(exerciseId).primary), role: 'aanvullend' }], getExercise),
     })),
     updatePrefs: (exerciseId: string, patch: Partial<Omit<ExercisePrefs, 'exerciseId'>>) => repo.transaction(() => repo.updatePrefs(exerciseId, patch)),
     moveDay: async (from: ISODate, to: ISODate) => {

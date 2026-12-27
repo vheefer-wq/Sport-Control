@@ -2,8 +2,8 @@
 import { fromISO, weekdayOf } from '../engine/dates.ts'
 import type { FitSuggestion } from '../engine/duration.ts'
 import type { Insight, RecordKind } from '../engine/stats.ts'
-import { MUSCLES } from '../engine/types.ts'
-import type { Advice, DayKind, Equipment, Exercise, Experience, ISODate, Load, Muscle, Reason, Weekday } from '../engine/types.ts'
+import { groupOf, MUSCLES } from '../engine/types.ts'
+import type { Advice, BodyPart, DayKind, Equipment, Exercise, Experience, ISODate, Load, Muscle, Reason, Weekday } from '../engine/types.ts'
 
 const decimal = new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 2 })
 export const num = (n: number): string => decimal.format(n)
@@ -12,10 +12,7 @@ const plural = (n: number, one: string, many: string) => `${num(n)} ${n === 1 ? 
 
 export const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 
-const muscles: Record<Muscle, string> = {
-  borst: 'Borst', rug: 'Rug', schouders: 'Schouders', biceps: 'Biceps', triceps: 'Triceps', quadriceps: 'Quadriceps',
-  hamstrings: 'Hamstrings', billen: 'Billen', kuiten: 'Kuiten', buik: 'Buik',
-}
+const muscles: Record<Muscle, string> = { borst: 'Borst', schouders: 'Schouders', biceps: 'Biceps', triceps: 'Triceps', rug: 'Rug', benen: 'Benen', buik: 'Buik' }
 const kinds: Record<DayKind, string> = { fullbody: 'Full body', boven: 'Boven', onder: 'Onder', push: 'Push', pull: 'Pull', benen: 'Benen', eigen: 'Training' }
 const weekdays = ['Maandag', 'Dinsdag', 'Woensdag', 'Donderdag', 'Vrijdag', 'Zaterdag', 'Zondag'] as const
 const weekdaysShort = ['Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za', 'Zo'] as const
@@ -94,26 +91,25 @@ function fit(s: FitSuggestion): string {
   }
 }
 
+type AnyMuscle = Muscle | BodyPart
 type DayLike = { kind: DayKind; variant: string | null; muscles?: Muscle[] }
 const list = (items: string[]): string => (items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} en ${items.at(-1)}`)
-const isUpper = (m: Muscle) => ['borst', 'rug', 'schouders', 'biceps', 'triceps'].includes(m)
 /** Zelf gekozen spiergroepen: tot drie bij naam, daarboven een korte naam die klopt. */
 function ownName(chosen: Muscle[]): string {
   const names = MUSCLES.filter((m) => chosen.includes(m)).map((m, i) => (i === 0 ? muscles[m] : muscles[m].toLowerCase()))
   if (names.length <= 3) return list(names)
-  const upper = chosen.filter(isUpper).length
-  const lower = chosen.filter((m) => !isUpper(m) && m !== 'buik').length
-  if (lower === 0) return kinds.boven
-  if (upper === 0) return kinds.onder
-  return upper >= 2 && lower >= 2 ? kinds.fullbody : `${names[0]}, ${names[1]} en meer`
+  return chosen.includes('benen') ? kinds.fullbody : kinds.boven
 }
 const dayName = (d: DayLike): string => (d.kind === 'eigen' && d.muscles?.length ? ownName(d.muscles) : d.variant ? `${kinds[d.kind]} ${d.variant}` : kinds[d.kind])
-const muscleList = (m: Muscle[]): string => m.map((x) => muscles[x]).join(', ')
+const groups = (m: AnyMuscle[]): Muscle[] => [...new Set(m.map(groupOf))]
+const muscleList = (m: AnyMuscle[]): string => groups(m).map((x) => muscles[x]).join(', ')
 
 export const t = {
   app: 'Sport Control',
-  muscle: (m: Muscle) => muscles[m],
+  muscle: (m: AnyMuscle) => muscles[groupOf(m)],
   muscleList,
+  /** Meehelpende spiergroepen, zonder de hoofdgroep. */
+  helping: (e: Exercise) => muscleList(e.secondary.filter((m) => groupOf(m) !== groupOf(e.primary))),
   equipment: (e: Equipment) => equipment[e],
   load: (l: Load) => loads[l],
   dayName,
@@ -128,8 +124,12 @@ export const t = {
   about: (n: number) => `ongeveer ${n} min`,
   exercises: (n: number) => plural(n, 'oefening', 'oefeningen'),
   sets: (n: number) => plural(n, 'set', 'sets'),
-  bodyLabel: (p: Muscle[], s: Muscle[]) =>
-    p.length === 0 && s.length === 0 ? 'Lichaam' : `Lichaam. ${p.length ? `Vol: ${list(p.map((m) => muscles[m].toLowerCase()))}.` : ''}${s.length ? ` Gedempt: ${list(s.map((m) => muscles[m].toLowerCase()))}.` : ''}`,
+  bodyLabel: (primary: AnyMuscle[], secondary: AnyMuscle[]) => {
+    const p = groups(primary)
+    const s = groups(secondary).filter((m) => !p.includes(m))
+    const names = (m: Muscle[]) => list(m.map((x) => muscles[x].toLowerCase()))
+    return p.length === 0 && s.length === 0 ? 'Lichaam' : `Lichaam. ${p.length ? `Vol: ${names(p)}.` : ''}${s.length ? ` Gedempt: ${names(s)}.` : ''}`
+  },
   weight, setShort, setsSummary, reason, fit, clock,
   close: 'Sluiten', back: 'Terug', cancel: 'Annuleren', save: 'Opslaan', next: 'Volgende', done: 'Klaar', remove: 'Verwijderen', yes: 'Ja',
   loading: 'Laden', comma: 'Komma',

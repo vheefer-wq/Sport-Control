@@ -1,7 +1,7 @@
 import { t } from '../i18n/nl.ts'
-import type { Muscle } from '../engine/types.ts'
+import { LEG_PARTS, type BodyPart, type Muscle } from '../engine/types.ts'
 
-type Plate = { m: Muscle | null; d: string }
+type Plate = { m: BodyPart | null; d: string }
 
 /** Eén helft per aanzicht, de andere helft is het spiegelbeeld. Raster: 120 x 260, midden op x = 60. */
 const ARM: Plate[] = [
@@ -47,9 +47,13 @@ const HEAD = 'M60 4.500C67 4.500 70.500 9.500 70 17C69.500 25 65.500 31.500 60 3
 export type MuscleTone = 'vol' | 'gedempt' | 'uit'
 const FILL: Record<MuscleTone, string> = { vol: 'var(--color-accent)', gedempt: 'var(--color-accent-dim)', uit: 'var(--color-body)' }
 
+type AnyMuscle = Muscle | BodyPart
+/** Benen zijn in het beeld vier spieren. */
+const partsOf = (list: AnyMuscle[]): BodyPart[] => list.flatMap((m): readonly BodyPart[] => (m === 'benen' ? LEG_PARTS : [m]))
+
 interface Props {
-  primary?: Muscle[]
-  secondary?: Muscle[]
+  primary?: AnyMuscle[]
+  secondary?: AnyMuscle[]
   view?: 'beide' | 'voor' | 'achter'
   className?: string
   label?: string
@@ -57,20 +61,21 @@ interface Props {
   crop?: Crop
 }
 
-const FRONT_ONLY: Muscle[] = ['borst', 'biceps', 'quadriceps', 'buik']
-const BACK_ONLY: Muscle[] = ['rug', 'triceps', 'hamstrings', 'billen', 'kuiten']
+const FRONT_ONLY: BodyPart[] = ['borst', 'biceps', 'quadriceps', 'buik']
+const BACK_ONLY: BodyPart[] = ['rug', 'triceps', 'hamstrings', 'billen', 'kuiten']
 
 type Crop = 'boven' | 'onder' | 'kuit'
-const LOWER_HALF: Muscle[] = ['quadriceps', 'hamstrings', 'billen']
-export const bestCrop = (muscle: Muscle): Crop => (muscle === 'kuiten' ? 'kuit' : LOWER_HALF.includes(muscle) ? 'onder' : 'boven')
+const LOWER_HALF: BodyPart[] = ['quadriceps', 'hamstrings', 'billen']
+export const bestCrop = (muscle: BodyPart): Crop => (muscle === 'kuiten' ? 'kuit' : LOWER_HALF.includes(muscle) ? 'onder' : 'boven')
 
 /** Het aanzicht waarop de hoofdspieren het best te zien zijn. */
-export const bestView = (primary: Muscle[]): 'voor' | 'achter' =>
-  primary.filter((m) => BACK_ONLY.includes(m)).length > primary.filter((m) => FRONT_ONLY.includes(m)).length ? 'achter' : 'voor'
+export const bestView = (primary: AnyMuscle[]): 'voor' | 'achter' =>
+  partsOf(primary).filter((m) => BACK_ONLY.includes(m)).length > partsOf(primary).filter((m) => FRONT_ONLY.includes(m)).length ? 'achter' : 'voor'
 
 /** Eigen beeldtaal van Sport Control: het lichaam met primaire spieren vol en secundaire gedempt. */
 export function BodyMap({ primary = [], secondary = [], view = 'beide', className, label, crop }: Props) {
-  const tone = (m: Muscle | null): MuscleTone => (m && primary.includes(m) ? 'vol' : m && secondary.includes(m) ? 'gedempt' : 'uit')
+  const [main, helping] = [partsOf(primary), partsOf(secondary)]
+  const tone = (m: BodyPart | null): MuscleTone => (m && main.includes(m) ? 'vol' : m && helping.includes(m) ? 'gedempt' : 'uit')
   const figure = (plates: Plate[], x: number) => {
     const half = plates.map((p, i) => (
       <path key={i} d={p.d} fill={p.m === null ? 'var(--color-body-neutral)' : FILL[tone(p.m)]} style={{ transition: 'fill 250ms' }} />

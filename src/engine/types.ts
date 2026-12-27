@@ -1,7 +1,13 @@
 /** Domeintypes. Geen afhankelijkheden, zodat de engine los te testen en later te synchroniseren is. */
 
-export const MUSCLES = ['borst', 'rug', 'schouders', 'biceps', 'triceps', 'quadriceps', 'hamstrings', 'billen', 'kuiten', 'buik'] as const
+/** De spiergroepen waaruit de gebruiker kiest, in deze volgorde. */
+export const MUSCLES = ['borst', 'schouders', 'biceps', 'triceps', 'rug', 'benen', 'buik'] as const
 export type Muscle = (typeof MUSCLES)[number]
+
+/** Fijnere verdeling, alleen voor het lichaamsbeeld en de keuze van oefeningen. */
+export const LEG_PARTS = ['quadriceps', 'hamstrings', 'billen', 'kuiten'] as const
+export type BodyPart = Exclude<Muscle, 'benen'> | (typeof LEG_PARTS)[number]
+export const groupOf = (part: BodyPart | Muscle): Muscle => ((LEG_PARTS as readonly string[]).includes(part) ? 'benen' : (part as Muscle))
 
 export const EQUIPMENT = [
   'halterstang', 'ez-stang', 'squatrek', 'vlakke-bank', 'verstelbare-bank', 'dumbbells', 'kettlebells', 'kabelstation',
@@ -33,8 +39,8 @@ export type Experience = 'beginner' | 'gemiddeld' | 'gevorderd'
 export interface Exercise {
   id: string
   name: string
-  primary: Muscle
-  secondary: Muscle[]
+  primary: BodyPart
+  secondary: BodyPart[]
   /** Alles moet aanwezig zijn; binnen een groep volstaat één apparaat. */
   requires: Equipment[][]
   pattern: Pattern

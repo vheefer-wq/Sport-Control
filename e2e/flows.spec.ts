@@ -24,7 +24,7 @@ test('set volgens plan is één tik, een stap anders hooguit drie', async ({ pag
   await page.waitForTimeout(450)
   await page.getByRole('button', { name: 'Gewicht omhoog' }).click()
   await mainButton(page).click()
-  await expect(page.getByText('2 van 6')).toBeVisible()
+  await expect(page.getByText('2 van 8')).toBeVisible()
   await expect(page.getByRole('heading', { level: 1, name: first })).toBeHidden()
   await page.getByRole('button', { name: 'Oefeningen' }).click()
   await page.getByRole('button', { name: `Sets van ${first}` }).click()
@@ -91,7 +91,7 @@ test('ongedaan maken, corrigeren, overslaan, vervangen en rust aanpassen', async
   await expect(page.getByRole('button', { name: 'Meer' })).toHaveCount(1)
   await page.getByRole('button', { name: 'Meer' }).click()
   await page.getByRole('button', { name: 'Sla over' }).click()
-  await expect(page.getByText('2 van 6')).toBeVisible()
+  await expect(page.getByText('2 van 8')).toBeVisible()
 })
 
 test('hele training: opwarmset, afronden, resultaat en doorgeschoven rij', async ({ page }) => {
