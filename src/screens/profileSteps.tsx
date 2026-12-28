@@ -110,7 +110,7 @@ export function WeekStep({ profile, onChange }: StepProps) {
                       const on = muscles.includes(m)
                       return (
                         <button key={m} type="button" aria-pressed={on} onClick={() => apply(profile.trainingDays, { ...chosen, [d]: on ? muscles.filter((x) => x !== m) : [...muscles, m] })}
-                          className={`press flex min-h-[52px] items-center justify-between gap-1 rounded-[var(--radius-control)] px-3 text-left text-[15px] font-[650] last:col-span-2 ${on ? 'bg-ink text-bg' : 'bg-raised text-ink'}`}>
+                          className={`press flex min-h-[52px] items-center justify-between gap-1 rounded-[var(--radius-control)] px-3 text-left text-[15px] font-[650] ${on ? 'bg-ink text-bg' : 'bg-raised text-ink'}`}>
                           {t.muscle(m)}{on && <Icon name="check" size={18} className="shrink-0" />}
                         </button>
                       )

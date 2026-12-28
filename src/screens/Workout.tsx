@@ -7,7 +7,7 @@ import { repStep, MAX_REPS } from '../engine/progression.ts'
 import { currentTarget, restRemaining } from '../engine/session.ts'
 import { toExerciseSessions, type RecordKind } from '../engine/stats.ts'
 import type { Exercise, Session, SessionEntry, SetLog } from '../engine/types.ts'
-import { estimate1RM, loadFor, nextDown, nextUp, roundToExisting } from '../engine/weights.ts'
+import { estimate1RM, loadFor, nextDown, nextUp, roundToExisting, withStep } from '../engine/weights.ts'
 import { adviceText, t } from '../i18n/nl.ts'
 import { Button, Confirm, IconButton, Numpad, Sheet } from '../ui/controls.tsx'
 import { beep, unlockAudio, useNow, useWakeLock, vibrate } from '../ui/device.ts'
@@ -17,6 +17,7 @@ import { go } from '../ui/router.ts'
 import { MuscleGroups, ReplacePanel, TechniqueList } from './exerciseParts.tsx'
 import { NumberDial } from './NumberDial.tsx'
 import { SetChips, SetEditor } from './SetEditor.tsx'
+import { StepChoice } from './StepChoice.tsx'
 
 interface RecordMoment { exercise: Exercise; kind: RecordKind; weight: number; reps: number }
 
@@ -82,9 +83,10 @@ function TopBar({ session, onOverview }: { session: Session; onOverview: () => v
 }
 
 function Station({ session, entry, sets, onRecord }: { session: Session; entry: SessionEntry; sets: SetLog[]; onRecord: (r: RecordMoment) => void }) {
-  const { profile } = useAppData()
+  const { profile, prefs } = useAppData()
   const exercise = getExercise(entry.exerciseId)
-  const step = profile.loadSteps[loadFor(exercise, profile.equipment)]
+  const usual = profile.loadSteps[loadFor(exercise, profile.equipment)]
+  const step = withStep(usual, prefs.find((p) => p.exerciseId === entry.exerciseId)?.entryStep)
   const inc = repStep(exercise)
   const target = currentTarget(entry, sets)
   const mine = sets.filter((s) => s.entryUid === entry.uid)
@@ -95,7 +97,7 @@ function Station({ session, entry, sets, onRecord }: { session: Session; entry: 
   /** Lokale kopie, zodat snel tikken nooit op de opslag hoeft te wachten. */
   const [local, setLocal] = useState<{ key: string; weight?: number; reps?: number }>({ key })
   const draft = local.key === key ? local : { key }
-  const warmWeight = target.weight === null ? null : exercise.weightMode === 'lichaam' ? 0 : exercise.weightMode === 'band' ? 1 : roundToExisting(target.weight * 0.5, step)
+  const warmWeight = target.weight === null ? null : exercise.weightMode === 'lichaam' ? 0 : exercise.weightMode === 'band' ? 1 : roundToExisting(target.weight * 0.5, usual)
   const weight = draft.weight ?? (warmup ? warmWeight : target.weight)
   const [clockStart, setClockStart] = useState<number | null>(null)
   const clockNow = useNow(clockStart !== null, 200)
@@ -227,6 +229,7 @@ function Station({ session, entry, sets, onRecord }: { session: Session; entry: 
               <button key={label} type="button" onClick={run} className="press flex min-h-[88px] flex-col items-start justify-between rounded-[var(--radius-control)] bg-raised p-4 text-left font-[650]"><Icon name={icon} />{label}</button>
             ))}
           </div>
+          <div className="mt-4"><StepChoice exerciseId={exercise.id} /></div>
         </Sheet>
       )}
     </>

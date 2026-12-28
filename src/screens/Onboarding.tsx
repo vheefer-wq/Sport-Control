@@ -6,7 +6,7 @@ import { getExercise } from '../data/exercises.ts'
 import { actions, useAdvices, type AppData } from '../data/hooks.ts'
 import { configFor } from '../engine/progression.ts'
 import { MUSCLES, type ExercisePrefs, type Profile, type Program } from '../engine/types.ts'
-import { loadFor, roundToExisting } from '../engine/weights.ts'
+import { FINE_STEP, loadFor, roundToExisting, withStep } from '../engine/weights.ts'
 import { t } from '../i18n/nl.ts'
 import { BodyMap } from '../ui/BodyMap.tsx'
 import logo from '../ui/logo.svg'
@@ -137,7 +137,7 @@ function WeightsStep({ profile, prefs, previous, weights, onChange }: WeightsPro
       ))}
       <Shortages program={program} />
       {editing && <Numpad key={editing.id} title={editing.name} unit={t.workout.weightUnit(editing)} initial={valueOf(editing.id)} decimals={!band} min={band ? 1 : 0} max={band ? 5 : 999} onClose={() => setOpen(null)}
-        onSubmit={(v) => { onChange(editing.id, roundToExisting(v, profile.loadSteps[loadFor(editing, profile.equipment)])); setOpen(null) }} />}
+        onSubmit={(v) => { onChange(editing.id, roundToExisting(v, withStep(profile.loadSteps[loadFor(editing, profile.equipment)], editing.weightMode === 'band' ? undefined : FINE_STEP))); setOpen(null) }} />}
     </div>
   )
 }

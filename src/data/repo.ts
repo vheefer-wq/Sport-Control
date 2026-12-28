@@ -1,7 +1,7 @@
 import type { ExercisePrefs, Profile, Program, Session, SetLog } from '../engine/types.ts'
 import { hasExercise } from './exercises.ts'
 import { SCHEMA_VERSION, SportControlDB } from './db.ts'
-import { groupProgram, mergeProfile, mergeProgram, mergeSession, upgradeProfile } from './migrate.ts'
+import { groupProgram, mergeProfile, mergeProgram, mergeSession, splitGlutes, splitGlutesSession, upgradeProfile } from './migrate.ts'
 
 export interface BackupData {
   profile: Profile[]
@@ -122,6 +122,10 @@ function migrateBackup(backup: Backup): Backup {
   if (backup.schemaVersion < 3) data = { ...data, profile: data.profile.map((p) => upgradeProfile(p as never) as never) }
   if (backup.schemaVersion < 4) data = { ...data, profile: data.profile.map((p) => mergeProfile(p as never)), program: data.program.map(mergeProgram), sessions: data.sessions.map(mergeSession) }
   if (backup.schemaVersion < 5) data = { ...data, program: data.program.map(groupProgram) }
+  if (backup.schemaVersion < 6) {
+    const next = data.profile[0] && splitGlutes(data.profile[0], data.program[0])
+    data = { ...data, ...(next ? { profile: [next.profile], program: next.program ? [next.program] : [] } : {}), sessions: data.sessions.map(splitGlutesSession) }
+  }
   return { ...backup, schemaVersion: SCHEMA_VERSION, data }
 }
 

@@ -5,7 +5,7 @@ import type { BodyPart, DayKind, Exercise, ExercisePrefs, Experience, Equipment,
 type DaySpec = { kind: DayKind; variant: string | null; index: number; muscles: Muscle[]; weekday?: Weekday }
 
 const UPPER: Muscle[] = ['borst', 'rug', 'schouders', 'biceps', 'triceps']
-const LOWER: Muscle[] = ['benen', 'buik']
+const LOWER: Muscle[] = ['benen', 'billen', 'buik']
 const PUSH: Muscle[] = ['borst', 'schouders', 'triceps']
 const PULL: Muscle[] = ['rug', 'biceps']
 
@@ -14,7 +14,7 @@ export function splitFor(daysPerWeek: number): DaySpec[] {
   if (daysPerWeek <= 3) {
     return [
       { kind: 'fullbody', variant: 'A', index: 0, muscles: ['benen', 'borst', 'rug', 'schouders', 'triceps', 'buik'] },
-      { kind: 'fullbody', variant: 'B', index: 1, muscles: ['benen', 'borst', 'rug', 'schouders', 'biceps'] },
+      { kind: 'fullbody', variant: 'B', index: 1, muscles: ['benen', 'billen', 'borst', 'rug', 'schouders', 'biceps'] },
       { kind: 'fullbody', variant: 'C', index: 2, muscles: ['benen', 'borst', 'rug', 'biceps', 'triceps', 'buik'] },
     ]
   }
@@ -40,7 +40,7 @@ export function splitFor(daysPerWeek: number): DaySpec[] {
 export const fixedId = (weekday: Weekday): string => `eigen-${weekday}`
 
 /** Grote spiergroepen kiezen eerst een beweging. */
-const PICK_ORDER: Muscle[] = ['benen', 'borst', 'rug', 'schouders', 'triceps', 'biceps', 'buik']
+const PICK_ORDER: Muscle[] = ['benen', 'billen', 'borst', 'rug', 'schouders', 'triceps', 'biceps', 'buik']
 
 /** Voorstel voor zelf in te delen dagen, gelijk aan wat de app zelf zou kiezen. */
 export function proposeDayMuscles(trainingDays: Weekday[]): Partial<Record<Weekday, Muscle[]>> {
@@ -61,12 +61,13 @@ const PATTERNS: Record<Muscle, Pattern[][]> = {
   schouders: [['verticale-druk', 'zijwaarts', 'achterste-schouder', 'voorste-schouder'], ['zijwaarts', 'achterste-schouder', 'verticale-druk', 'voorste-schouder']],
   biceps: [['curl', 'hamercurl', 'gestrekte-curl', 'gesteunde-curl'], ['gestrekte-curl', 'hamercurl', 'curl', 'gesteunde-curl'], ['hamercurl', 'curl', 'gesteunde-curl', 'gestrekte-curl']],
   triceps: [['pushdown', 'overhead-extensie', 'liggende-extensie', 'dip', 'smalle-druk'], ['overhead-extensie', 'liggende-extensie', 'pushdown', 'dip', 'smalle-druk']],
-  // Voorkant, achterkant, billen en kuiten om en om, zodat elk aantal in balans is.
+  // Voorkant, achterkant en kuiten om en om, zodat elk aantal in balans is.
   benen: [
-    ['squat', 'heupscharnier', 'kniestrekking', 'beencurl', 'kuit-gestrekt', 'heupstoot', 'beenpers', 'lunge', 'kuit-gebogen', 'abductie', 'kickback', 'opstap', 'eenbenig-scharnier', 'zwaai', 'kuit-pers'],
-    ['beenpers', 'heupstoot', 'beencurl', 'lunge', 'kuit-pers', 'kniestrekking', 'heupscharnier', 'squat', 'kuit-gestrekt', 'kickback', 'abductie', 'opstap', 'zwaai', 'eenbenig-scharnier', 'kuit-gebogen'],
-    ['squat', 'beencurl', 'lunge', 'heupscharnier', 'kuit-gestrekt', 'heupstoot', 'kniestrekking', 'beenpers', 'kuit-gebogen', 'opstap', 'abductie', 'kickback', 'eenbenig-scharnier', 'zwaai', 'kuit-pers'],
+    ['squat', 'heupscharnier', 'kniestrekking', 'beencurl', 'kuit-gestrekt', 'beenpers', 'lunge', 'kuit-gebogen', 'eenbenig-scharnier', 'zwaai', 'kuit-pers'],
+    ['beenpers', 'beencurl', 'lunge', 'heupscharnier', 'kuit-pers', 'kniestrekking', 'squat', 'kuit-gestrekt', 'zwaai', 'eenbenig-scharnier', 'kuit-gebogen'],
+    ['squat', 'beencurl', 'lunge', 'heupscharnier', 'kuit-gestrekt', 'kniestrekking', 'beenpers', 'kuit-gebogen', 'eenbenig-scharnier', 'zwaai', 'kuit-pers'],
   ],
+  billen: [['heupstoot', 'kickback', 'abductie', 'opstap'], ['heupstoot', 'abductie', 'opstap', 'kickback'], ['opstap', 'heupstoot', 'kickback', 'abductie']],
   buik: [['crunch', 'plank', 'beenheffen', 'rotatie'], ['beenheffen', 'rotatie', 'crunch', 'plank'], ['plank', 'beenheffen', 'rotatie', 'crunch']],
 }
 

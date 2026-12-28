@@ -8,6 +8,10 @@ export function loadFor(exercise: Exercise, equipment: readonly Equipment[]): Lo
   return exercise.load
 }
 
+/** Fijne stappen bij het invullen; het laagste en hoogste gewicht blijven gelden. */
+export const withStep = (s: LoadStep, step: number | undefined): LoadStep => (step ? { ...s, step } : s)
+export const FINE_STEP = 0.5
+
 const clampToRange = (weight: number, s: LoadStep) => Math.min(Math.max(weight, s.min), s.max ?? Infinity)
 
 /** Dichtstbijzijnde gewicht dat bestaat. */

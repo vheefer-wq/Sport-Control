@@ -457,14 +457,21 @@ test('oefening in één keer invullen: kg, herhalingen, Gedaan', async ({ page }
       await form.getByRole('button', { name: /^herhalingen: / }).click()
       await page.getByRole('dialog').last().getByRole('button', { name: '9', exact: true }).click()
       await page.getByRole('dialog').last().getByRole('button', { name: 'Opslaan' }).click()
-      await form.scrollIntoViewIfNeeded()
+      // Set 3 krijgt een eigen gewicht, in stappen van een halve kilo.
+      await expect(form.getByRole('radio', { name: /^Set \d/ })).toHaveText(['Set 160 x 9', 'Set 260 x 9', 'Set 360 x 9'])
+      await form.getByRole('radio', { name: /^Set 3/ }).click()
+      await form.getByRole('radio', { name: '0,5 kg', exact: true }).click()
+      await expect(form.getByRole('radio', { name: '0,5 kg', exact: true })).toBeChecked()
+      await form.getByRole('button', { name: /omhoog$/ }).first().click()
+      await expect(form.getByRole('radio', { name: /^Set \d/ })).toHaveText(['Set 160 x 9', 'Set 260 x 9', 'Set 360,5 x 9'])
+      await form.evaluate((x) => x.scrollIntoView({ block: 'start' }))
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/gedaan.png` })
     }
     await form.getByRole('button', { name: 'Gedaan', exact: true }).click()
   }
   await log(0, true)
   await expect(dialog).toBeHidden()
-  await expect(rows.first()).toContainText('60 kg x 9, 9, 9')
+  await expect(rows.first()).toContainText('60 x 9, 60 x 9, 60,5 x 9')
   await expect(main.getByText(`1 van ${total} oefeningen klaar`)).toBeVisible()
   if (process.env.SHOTS) { await rows.first().scrollIntoViewIfNeeded(); await page.waitForTimeout(400); await page.screenshot({ path: `${process.env.SHOTS}/gedaan-lijst.png` }) }
   // Achteraf verbeteren.
@@ -473,7 +480,7 @@ test('oefening in één keer invullen: kg, herhalingen, Gedaan', async ({ page }
   await page.getByRole('dialog').last().getByRole('button', { name: 'herhalingen omhoog' }).click()
   await page.getByRole('dialog').last().getByRole('button', { name: 'Opslaan' }).click()
   await dialog.getByRole('button', { name: 'Sluiten' }).click()
-  await expect(rows.first()).toContainText('60 kg x 10, 9, 9')
+  await expect(rows.first()).toContainText('60 x 10, 60 x 9, 60,5 x 9')
   for (let i = 1; i < total; i++) await log(i, false)
   // Alles gedaan: direct naar afronden.
   await page.getByRole('button', { name: 'Training afronden' }).click()

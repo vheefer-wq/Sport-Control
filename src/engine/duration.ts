@@ -31,8 +31,8 @@ type FitProfile = Pick<Profile, 'perMuscle' | 'maxMinutes'>
 export const allMuscles = (n: number): Record<Muscle, number> =>
   Object.fromEntries(MUSCLES.map((m) => [m, n])) as Record<Muscle, number>
 
-/** Benen zijn meer spieren dan de rest en krijgen er standaard meer. */
-export const defaultCounts = (n: number): Record<Muscle, number> => ({ ...allMuscles(n), benen: n === 1 ? 2 : 4 })
+/** Benen zijn meer spieren dan de rest en krijgen er standaard meer; billen werken daar al in mee. */
+export const defaultCounts = (n: number): Record<Muscle, number> => ({ ...allMuscles(n), benen: n === 1 ? 2 : 4, billen: Math.max(1, n - 1) })
 /** Meest aantal oefeningen per spiergroep in één training. */
 export const MAX_COUNT = 10
 
@@ -44,7 +44,7 @@ export const longestMinutes = (program: Program, minutesOf: (day: Program['days'
 export function suggestFit(profile: FitProfile, measure: (perMuscle: Record<Muscle, number>) => number): FitSuggestion | null {
   if (measure(profile.perMuscle) <= profile.maxMinutes) return null
 
-  const order: Muscle[] = ['buik', 'biceps', 'triceps', 'schouders', 'benen', 'rug', 'borst']
+  const order: Muscle[] = ['buik', 'biceps', 'triceps', 'schouders', 'billen', 'benen', 'rug', 'borst']
   for (const muscle of order) {
     const now = profile.perMuscle[muscle]
     if (now <= 1) continue

@@ -57,13 +57,13 @@ describe('opslag', () => {
   it('hele oefening in één keer: start de training, alle sets, en dubbel tikken telt niet', async () => {
     const day = (await repo.getProgram())!.days.find((d) => d.id === 'fullbody-a')!
     const uid = day.exercises[1]!.uid
-    const input = { weight: 42.5, reps: 9, sets: 3 }
+    const input = [{ weight: 42.5, reps: 9 }, { weight: 45, reps: 8 }, { weight: 45.5, reps: 6 }]
     const [first, second] = [await act.completeExercise(day.id, uid, input), await act.completeExercise(day.id, uid, input)]
     expect(second).toBeNull()
     const entry = first!.session.entries.find((e) => e.plannedUid === uid)!
     expect(entry.status).toBe('klaar')
     expect(first!.session.currentUid).toBe(first!.session.entries[0]!.uid)
-    expect((await repo.listSets({ sessionId: first!.session.id })).map((s) => [s.weight, s.reps])).toEqual([[42.5, 9], [42.5, 9], [42.5, 9]])
+    expect((await repo.listSets({ sessionId: first!.session.id })).map((s) => [s.weight, s.reps])).toEqual([[42.5, 9], [45, 8], [45.5, 6]])
   })
 
   it('ongedaan maken zet dezelfde set met dezelfde waarden terug', async () => {

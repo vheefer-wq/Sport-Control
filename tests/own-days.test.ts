@@ -3,7 +3,7 @@ import Dexie from 'dexie'
 import { describe, expect, it } from 'vitest'
 import { createActions } from '../src/data/actions.ts'
 import { SportControlDB } from '../src/data/db.ts'
-import { mergeProfile, upgradeProfile } from '../src/data/migrate.ts'
+import { mergeProfile, splitGlutes, upgradeProfile } from '../src/data/migrate.ts'
 import { daysComplete, defaultProfile, measureLongest, syncDayMuscles, withDefaults } from '../src/data/defaults.ts'
 import { PRESETS } from '../src/data/equipment.ts'
 import { EXERCISES, getExercise } from '../src/data/exercises.ts'
@@ -234,14 +234,14 @@ describe('opslag', () => {
     const { goals: _g, ...v2 } = profile()
     const next = mergeProfile(upgradeProfile({ ...v2, perMuscle: old, dayMuscles: null, repRange: { min: 8, max: 12 } }))
     expect(next).not.toHaveProperty('repRange')
-    expect(Object.keys(next.goals).sort()).toEqual([...MUSCLES].sort())
+    expect(Object.keys(next.goals).sort()).toEqual(MUSCLES.filter((m) => m !== 'billen').sort())
     expect(next.goals.benen).toEqual({ sets: 3, repMin: 8, repMax: 12 })
   })
   it('versie 3: losse beenspieren worden benen, met evenveel oefeningen', () => {
     const next = mergeProfile({ ...profile(), perMuscle: old, goals: { kuiten: { sets: 4 }, borst: { sets: 5 } }, dayMuscles: { 0: ['quadriceps', 'billen', 'buik'], 2: ['borst', 'kuiten'] } })
     expect(next.dayMuscles).toEqual({ 0: ['benen', 'buik'], 2: ['borst', 'benen'] })
     expect(next.goals).toEqual({ borst: { sets: 5 }, benen: { sets: 4 } })
-    expect(Object.keys(next.perMuscle).sort()).toEqual([...MUSCLES].sort())
+    expect(Object.keys(next.perMuscle).sort()).toEqual(MUSCLES.filter((m) => m !== 'billen').sort())
     expect(next.perMuscle.benen).toBe(3)
   })
   it('versie 1 wordt bijgewerkt, in de database en in een back-up', async () => {
@@ -261,16 +261,48 @@ describe('opslag', () => {
     legacy.close()
     const fromDb = (await createRepository(new SportControlDB('oud')).exportAll()).data
     const parsed = parseBackup(JSON.stringify({ ...backup, schemaVersion: 1, data: { ...backup.data, profile: [v1], program: [program], sessions } }))
-    expect(parsed.schemaVersion).toBe(5)
+    expect(parsed.schemaVersion).toBe(6)
     for (const data of [fromDb, parsed.data]) {
-      expect(data.profile[0]).toEqual({ ...profile(), perMuscle: { borst: 2, rug: 2, schouders: 2, biceps: 2, triceps: 2, buik: 2, benen: 2 } })
+      expect(data.profile[0]).toEqual({ ...profile(), perMuscle: { borst: 2, rug: 2, schouders: 2, biceps: 2, triceps: 2, buik: 2, benen: 1, billen: 1 } })
       expect(data.program[0]!.days[0]!.muscles).toEqual(['benen', 'borst'])
       const [first, ...others] = data.program[0]!.days
       const muscles = first!.exercises.map((e) => e.muscle)
       expect(muscles).toEqual([...new Set(muscles)].flatMap((m) => muscles.filter((x) => x === m)))
       expect(first!.exercises.map((e) => e.uid).sort()).toEqual(backup.data.program[0]!.days[0]!.exercises.map((e) => e.uid).sort())
-      expect(others.flatMap((d) => d.exercises)).toEqual(backup.data.program[0]!.days.slice(1).flatMap((d) => d.exercises))
+      const byUid = (d: { exercises: { uid: string }[] }) => [...d.exercises].sort((x, y) => x.uid.localeCompare(y.uid))
+      expect(others.map(byUid)).toEqual(backup.data.program[0]!.days.slice(1).map(byUid))
       expect(data.sessions).toEqual(backup.data.sessions)
     }
+  })
+  it('versie 5: billen worden een eigen groep en geen enkele oefening verdwijnt', async () => {
+    const p5 = own({ perMuscle: { ...allMuscles(2), benen: 4 }, goals: { benen: { sets: 4, repMin: 8, repMax: 8 } } })
+    delete (p5.perMuscle as Partial<Profile['perMuscle']>).billen
+    const base = make(p5)
+    const leg = (exerciseId: string, i: number) => ({ uid: `eigen-2:benen:${i}`, exerciseId, muscle: 'benen' as const, role: 'aanvullend' as const })
+    const program = { ...base, days: base.days.map((d) => (d.id === 'eigen-2' ? { ...d, exercises: [...['squat', 'hip-thrust', 'leg-extension', 'kabel-kickback'].map(leg), ...d.exercises.filter((e) => e.muscle === 'buik')] } : d)) }
+    const next = splitGlutes(p5, program)
+    const day = next.program!.days.find((d) => d.id === 'eigen-2')!
+    expect(day.muscles).toEqual(['benen', 'billen', 'buik'])
+    expect(day.exercises.map((e) => e.uid).sort()).toEqual(program.days.find((d) => d.id === 'eigen-2')!.exercises.map((e) => e.uid).sort())
+    expect(day.exercises.filter((e) => e.muscle === 'billen').map((e) => e.exerciseId)).toEqual(['hip-thrust', 'kabel-kickback'])
+    expect(next.program!.days.filter((d) => d.id !== 'eigen-2')).toEqual(program.days.filter((d) => d.id !== 'eigen-2'))
+    expect(next.profile.dayMuscles).toEqual({ ...p5.dayMuscles, 2: ['benen', 'billen', 'buik'] })
+    expect(next.profile.perMuscle).toMatchObject({ benen: 2, billen: 2, borst: 2 })
+    expect(next.profile.goals.billen).toEqual({ sets: 4, repMin: 8, repMax: 8 })
+    // Ook echt via de database.
+    const old = new Dexie('oud-5')
+    old.version(5).stores({ profile: 'id', program: 'id', prefs: 'exerciseId', sessions: 'id, startedAt', sets: 'id, sessionId, exerciseId, doneAt' })
+    await old.table('profile').put(p5); await old.table('program').put(program)
+    old.close()
+    const { data } = await createRepository(new SportControlDB('oud-5')).exportAll()
+    expect(data.profile[0]).toEqual(next.profile)
+    expect(data.program[0]).toEqual(next.program)
+  })
+  it('billen zijn los te kiezen, met alleen biloefeningen', () => {
+    const day = make(own({ dayMuscles: { 0: ['billen'], 2: ['benen'], 4: ['borst', 'billen'] }, perMuscle: allMuscles(4) })).days
+    expect(day[0]!.exercises).toHaveLength(4)
+    expect(day[0]!.exercises.every((e) => getExercise(e.exerciseId).primary === 'billen')).toBe(true)
+    expect(day[1]!.exercises.some((e) => getExercise(e.exerciseId).primary === 'billen')).toBe(false)
+    expect(t.dayName(day[2]!)).toBe('Borst en billen')
   })
 })

@@ -3,16 +3,17 @@ import { actions, useAppData } from '../data/hooks.ts'
 import { getExercise } from '../data/exercises.ts'
 import { repStep, MAX_REPS } from '../engine/progression.ts'
 import type { Exercise, SetLog } from '../engine/types.ts'
-import { loadFor, nextDown, nextUp } from '../engine/weights.ts'
+import { loadFor, nextDown, nextUp, withStep } from '../engine/weights.ts'
 import { t } from '../i18n/nl.ts'
 import { Button, Sheet } from '../ui/controls.tsx'
 import { NumberDial } from './NumberDial.tsx'
+import { StepChoice } from './StepChoice.tsx'
 
 /** Een gedane set corrigeren of verwijderen, tijdens of na de training. */
 export function SetEditor({ set, index, onClose }: { set: SetLog; index: number; onClose: () => void }) {
-  const { profile } = useAppData()
+  const { profile, prefs } = useAppData()
   const e = getExercise(set.exerciseId)
-  const step = profile.loadSteps[loadFor(e, profile.equipment)]
+  const step = withStep(profile.loadSteps[loadFor(e, profile.equipment)], prefs.find((p) => p.exerciseId === e.id)?.entryStep)
   const [weight, setWeight] = useState(set.weight)
   const [reps, setReps] = useState(set.reps)
   const inc = repStep(e)
@@ -22,6 +23,7 @@ export function SetEditor({ set, index, onClose }: { set: SetLog; index: number;
       <NumberDial label={e.weightMode === 'band' ? t.workout.band : e.weightMode === 'lichaam' ? t.workout.extra : t.workout.weight} unit={t.workout.weightUnit(e)} value={weight} decimals={e.weightMode !== 'band'}
         min={e.weightMode === 'band' ? 1 : 0} max={e.weightMode === 'band' ? 5 : 999} onChange={setWeight} up={nextUp(weight, step)} down={nextDown(weight, step)} />
       <NumberDial label={e.metric === 'seconden' ? t.workout.seconds : t.workout.reps} unit={t.workout.repsUnit(e)} value={reps} decimals={false} min={0} max={MAX_REPS} onChange={setReps} up={reps + inc} down={reps > 0 ? Math.max(0, reps - inc) : null} />
+      <StepChoice exerciseId={e.id} />
       <div className="mt-5 flex flex-col gap-2">
         <Button className="min-h-14 !bg-ink !text-bg" onClick={() => { void actions.updateSet({ ...set, weight, reps }); onClose() }}>{t.save}</Button>
         <Button variant="quiet" icon="trash" onClick={() => { void actions.removeSet(set); onClose() }}>{t.workout.deleteSet}</Button>

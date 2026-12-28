@@ -85,12 +85,12 @@ describe('schema', () => {
     }
   })
 
-  it('benen: elke training voor- en achterkant, bij 5 oefeningen ook kuiten en billen in de week', () => {
+  it('benen: elke training voor- en achterkant, bij 5 oefeningen ook kuiten', () => {
     for (const equipment of [PRESETS.sportschool, PRESETS.dumbbells]) {
       const parts = make(profile({ equipment, trainingDays: days(4), perMuscle: { ...allMuscles(1), benen: 5 } })).days.filter((d) => d.muscles.includes('benen'))
         .map((d) => new Set(d.exercises.map((e) => getExercise(e.exerciseId).primary)))
       for (const p of parts) expect([...p]).toEqual(expect.arrayContaining(['quadriceps', 'hamstrings']))
-      expect([...new Set(parts.flatMap((p) => [...p]))]).toEqual(expect.arrayContaining(['quadriceps', 'hamstrings', 'billen', 'kuiten']))
+      expect([...new Set(parts.flatMap((p) => [...p]))]).toEqual(expect.arrayContaining(['quadriceps', 'hamstrings', 'kuiten']))
     }
   })
 

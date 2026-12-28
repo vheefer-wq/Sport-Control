@@ -1,9 +1,9 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type { ExercisePrefs, Profile, Program, Session, SetLog } from '../engine/types.ts'
-import { groupProgram, mergeProfile, mergeProgram, mergeSession, upgradeProfile } from './migrate.ts'
+import { groupProgram, mergeProfile, mergeProgram, mergeSession, splitGlutes, splitGlutesSession, upgradeProfile } from './migrate.ts'
 
 /** Verhoog bij elke schemawijziging, voeg hieronder een version(n).upgrade toe en een stap in migrateBackup. */
-export const SCHEMA_VERSION = 5
+export const SCHEMA_VERSION = 6
 
 export class SportControlDB extends Dexie {
   profile!: EntityTable<Profile, 'id'>
@@ -32,5 +32,15 @@ export class SportControlDB extends Dexie {
     })
     // 5: oefeningen per spiergroep bij elkaar.
     this.version(5).stores({}).upgrade((tx) => tx.table('program').toCollection().modify((p, ref) => { ref.value = groupProgram(p) }))
+    // 6: billen zijn een eigen spiergroep.
+    this.version(6).stores({}).upgrade(async (tx) => {
+      const profile = (await tx.table('profile').toArray())[0] as Profile | undefined
+      if (profile) {
+        const next = splitGlutes(profile, (await tx.table('program').toArray())[0] as Program | undefined)
+        await tx.table('profile').put(next.profile)
+        if (next.program) await tx.table('program').put(next.program)
+      }
+      await tx.table('sessions').toCollection().modify((s, ref) => { ref.value = splitGlutesSession(s) })
+    })
   }
 }

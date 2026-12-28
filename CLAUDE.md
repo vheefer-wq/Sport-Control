@@ -56,7 +56,7 @@ Gebruik: telefoon, in de sportschool, één hand, weinig aandacht, soms geen int
 
 ## Trainingsregels
 
-- Spiergroepen (wens van de gebruiker, alleen deze zeven, in deze volgorde): borst, schouders, biceps, triceps, rug, benen, buik.
+- Spiergroepen (wens van de gebruiker, alleen deze acht, in deze volgorde): borst, schouders, biceps, triceps, rug, benen, billen, buik.
 - Indeling: 1-3 dagen full body A/B/C; 4 Boven/Onder x2; 5 Boven/Onder/Push/Pull/Benen; 6-7 Push/Pull/Benen x2.
 - Doorlopende rij: gemiste training schuift door, niets valt weg, geen verwijt.
 - 10-20 sets per spiergroep per week is het doel; alleen waarschuwen ver buiten bereik.
@@ -78,7 +78,8 @@ Gebruik: telefoon, in de sportschool, één hand, weinig aandacht, soms geen int
 
 ## Eigen keuzes
 
-- **Benen** is overal in de interface één spiergroep. Alleen het lichaamsbeeld en de oefenkeuze kennen `BodyPart` (quadriceps, hamstrings, billen, kuiten); `groupOf` vertaalt. Benen krijgt standaard meer oefeningen (2 of 4) en twee hoofdoefeningen, zodat voor- en achterkant aan bod komen. Opslag versie 4 voegt oude keuzes samen (`migrate.ts`).
+- **Benen** is overal in de interface één spiergroep. Alleen het lichaamsbeeld en de oefenkeuze kennen `BodyPart` (quadriceps, hamstrings, kuiten); `groupOf` vertaalt. Benen krijgt standaard meer oefeningen (2 of 4) en twee hoofdoefeningen, zodat voor- en achterkant aan bod komen. Opslag versie 4 voegt oude keuzes samen (`migrate.ts`).
+- **Billen** (wens van de gebruiker) is een eigen spiergroep naast benen, met heupstoot, opstap, kickback en abductie. Standaard 1 oefening, want beenoefeningen trainen billen ook. Opslag versie 6 haalt ze uit benen zonder oefeningen toe te voegen of weg te halen (`splitGlutes`).
 - **Full body raakt niet elke spier elke keer**, dat past niet in een uur. A, B en C dekken samen alles; borst, rug en benen komen steeds terug.
 - **Standaardduur** is de kortste keuze vanaf 60 minuten waar het schema in past, zodat de standaardkeuzes altijd passen.
 - **Rij als lijst**: `program.queue` is een draaiende lijst. Een afgeronde training gaat naar achteren; al het andere houdt zijn plek.
@@ -105,7 +106,8 @@ Gebruik: telefoon, in de sportschool, één hand, weinig aandacht, soms geen int
 - **Slepen** (wens van de gebruiker, `useDayDrag.ts`): elke training heeft een greep. Neerzetten wisselt de twee dagen, eenmalig (`swapDates`); de melding biedt "Elke week" en "Terug". Een gemiste training schuift door in plaats van te wisselen. Tikken op de greep opent `MoveSheet`, dus slepen is nooit de enige weg.
 - **Dagplanning** (wens van de gebruiker, `DayPlan`): Schema heeft Week en Dag. Dag toont een strook met zeven dagen en alle oefeningen van die dag met sets, herhalingen en gewicht.
 - **Gewichten** (wens van de gebruiker, `Weights.tsx`): eigen tabblad met groei per oefening, eerste tegen laatste training in de periode (`growthOf`). Zonder gewicht tellen herhalingen of seconden; een lichtere week telt niet mee.
-- **Gedaan** (wens van de gebruiker, `LogExercise.tsx`): in het blad van een oefening vul je na afloop kg, herhalingen en sets in en tik je op Gedaan (`completeExercise`). Dat start zo nodig de training; na de laatste oefening volgt afronden. Per set invullen via Start blijft bestaan. Alleen vandaag of bij een gemiste training.
+- **Gedaan** (wens van de gebruiker, `LogExercise.tsx`): in het blad van een oefening vul je na afloop per set kg en herhalingen in (wens van de gebruiker; een set zonder eigen waarde neemt de vorige over) en tik je op Gedaan (`completeExercise`). Dat start zo nodig de training; na de laatste oefening volgt afronden. Per set invullen via Start blijft bestaan. Alleen vandaag of bij een gemiste training.
+- **Stap per tik** (wens van de gebruiker, `StepChoice.tsx`): per oefening 0,5 kg, 1 kg of de gewone stap, onthouden in `prefs.entryStep`. Geldt alleen voor plus en min bij het invullen; adviezen en opwarmgewicht blijven rekenen met `loadSteps`. Een ingevuld startgewicht rondt af op 0,5 kg.
 - **Verschuiven** (`MoveSheet.tsx`): vanuit Vandaag, elke rij in Schema en Nog open. "Alleen deze keer" gaat via `dayOverrides`; een bezette dag schuift door naar de eerste vrije dag. "Elke week" wisselt de weekdagen in profiel en schema (`swapWeekdays`, `swapProgramDays`), met behoud van oefeningen. Een training telt eerst voor de laatste gemiste keer, anders voor de eerstvolgende (`usedDates`).
 - **Aantallen** (wens van de gebruiker): tot 10 oefeningen per spiergroep, tot 20 sets, herhalingen praktisch onbegrensd (`MAX_REPS`). Tik op het getal om het in te typen.
 - **Sets en herhalingen**: `profile.goals` per spiergroep, een vast aantal zoals 3 x 10. Een instelling per oefening gaat voor; tijdoefeningen nemen alleen de sets over. Zonder doel gelden de standaarden hierboven. Bij een vast aantal telt een set pas als gemist bij meer dan 2 herhalingen te weinig.

@@ -1,11 +1,11 @@
 /** Domeintypes. Geen afhankelijkheden, zodat de engine los te testen en later te synchroniseren is. */
 
 /** De spiergroepen waaruit de gebruiker kiest, in deze volgorde. */
-export const MUSCLES = ['borst', 'schouders', 'biceps', 'triceps', 'rug', 'benen', 'buik'] as const
+export const MUSCLES = ['borst', 'schouders', 'biceps', 'triceps', 'rug', 'benen', 'billen', 'buik'] as const
 export type Muscle = (typeof MUSCLES)[number]
 
 /** Fijnere verdeling, alleen voor het lichaamsbeeld en de keuze van oefeningen. */
-export const LEG_PARTS = ['quadriceps', 'hamstrings', 'billen', 'kuiten'] as const
+export const LEG_PARTS = ['quadriceps', 'hamstrings', 'kuiten'] as const
 export type BodyPart = Exclude<Muscle, 'benen'> | (typeof LEG_PARTS)[number]
 export const groupOf = (part: BodyPart | Muscle): Muscle => ((LEG_PARTS as readonly string[]).includes(part) ? 'benen' : (part as Muscle))
 
@@ -147,6 +147,8 @@ export interface ExercisePrefs {
   /** Zelf ingevuld werkgewicht. Geldt voor trainingen na `startAt`, tot er een resultaat is. */
   startWeight?: number
   startAt?: number
+  /** Hoeveel kg één tik op plus of min is bij het invullen. Zonder keuze de stap uit Profiel; het advies blijft daarop rekenen. */
+  entryStep?: number
 }
 
 export interface ExerciseConfig { sets: number; repMin: number; repMax: number; restSec: number }

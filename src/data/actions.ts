@@ -141,10 +141,10 @@ export function createActions(repo: Repository, now: () => number = Date.now) {
       }),
 
     /**
-     * Een hele oefening in één keer invullen: zelfde gewicht en herhalingen voor alle sets. Start zo nodig de training.
+     * Een hele oefening in één keer invullen, met per set een eigen gewicht en herhalingen. Start zo nodig de training.
      * `uid` is de oefening in de lopende training of, als die er nog niet is, in het schema.
      */
-    completeExercise: (dayId: string, uid: string, input: { weight: number; reps: number; sets: number }): Promise<{ session: Session; record: RecordKind | null } | null> =>
+    completeExercise: (dayId: string, uid: string, input: { weight: number; reps: number }[]): Promise<{ session: Session; record: RecordKind | null } | null> =>
       repo.transaction(async () => {
         const session = (await repo.getActiveSession()) ?? await startWorkout(dayId)
         const entry = session.entries.find((e) => e.uid === uid || e.plannedUid === uid)
@@ -152,9 +152,9 @@ export function createActions(repo: Repository, now: () => number = Date.now) {
         const sets = await repo.listSets({ sessionId: session.id })
         const earlier = (await repo.listSets({ exerciseId: entry.exerciseId })).filter((s) => s.sessionId !== session.id)
         const time = Math.max(now(), (sets.at(-1)?.doneAt ?? 0) + 1)
-        const logged = Array.from({ length: input.sets }, (_, i): SetLog => ({ id: newId(), sessionId: session.id, entryUid: entry.uid, exerciseId: entry.exerciseId, kind: 'werk', weight: input.weight, reps: input.reps, doneAt: time + i }))
+        const logged = input.map(({ weight, reps }, i): SetLog => ({ id: newId(), sessionId: session.id, entryUid: entry.uid, exerciseId: entry.exerciseId, kind: 'werk', weight, reps, doneAt: time + i }))
         for (const set of logged) await repo.saveSet(set)
-        const record = entry.recordShown || !logged[0] ? null : newRecord(getExercise(entry.exerciseId), earlier, logged[0])
+        const record = entry.recordShown ? null : logged.map((set) => newRecord(getExercise(entry.exerciseId), earlier, set)).find(Boolean) ?? null
         const marked = editEntry(session, entry.uid, (e) => ({ ...e, status: 'klaar', draft: null, recordShown: e.recordShown || record !== null }))
         const next: Session = { ...marked, currentUid: session.currentUid === entry.uid ? nextOpen(marked.entries, entry.uid) : session.currentUid, restEndsAt: null }
         await repo.saveSession(next)

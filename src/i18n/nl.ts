@@ -12,7 +12,7 @@ const plural = (n: number, one: string, many: string) => `${num(n)} ${n === 1 ? 
 
 export const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 
-const muscles: Record<Muscle, string> = { borst: 'Borst', schouders: 'Schouders', biceps: 'Biceps', triceps: 'Triceps', rug: 'Rug', benen: 'Benen', buik: 'Buik' }
+const muscles: Record<Muscle, string> = { borst: 'Borst', schouders: 'Schouders', biceps: 'Biceps', triceps: 'Triceps', rug: 'Rug', benen: 'Benen', billen: 'Billen', buik: 'Buik' }
 const kinds: Record<DayKind, string> = { fullbody: 'Full body', boven: 'Boven', onder: 'Onder', push: 'Push', pull: 'Pull', benen: 'Benen', eigen: 'Training' }
 const weekdays = ['Maandag', 'Dinsdag', 'Woensdag', 'Donderdag', 'Vrijdag', 'Zaterdag', 'Zondag'] as const
 const weekdaysShort = ['Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za', 'Zo'] as const
@@ -99,7 +99,7 @@ const list = (items: string[]): string => (items.length < 2 ? (items[0] ?? '') :
 function ownName(chosen: Muscle[]): string {
   const names = MUSCLES.filter((m) => chosen.includes(m)).map((m, i) => (i === 0 ? muscles[m] : muscles[m].toLowerCase()))
   if (names.length <= 3) return list(names)
-  return chosen.includes('benen') ? kinds.fullbody : kinds.boven
+  return chosen.includes('benen') || chosen.includes('billen') ? kinds.fullbody : kinds.boven
 }
 const dayName = (d: DayLike): string => (d.kind === 'eigen' && d.muscles?.length ? ownName(d.muscles) : d.variant ? `${kinds[d.kind]} ${d.variant}` : kinds[d.kind])
 const groups = (m: AnyMuscle[]): Muscle[] => [...new Set(m.map(groupOf))]
@@ -178,7 +178,7 @@ export const t = {
     noDay: 'Geen sportdag gepland', openTitle: 'Nog open', openStart: 'Start', openLabel: (name: string) => `Start ${name}`,
   },
 
-  log: { title: 'Wat heb je gedaan?', done: 'Gedaan', doneTitle: 'Gedaan', edit: 'Tik op een set om hem te verbeteren.', setsLeft: 'Sets die nog open staan' },
+  log: { title: 'Wat heb je gedaan?', done: 'Gedaan', doneTitle: 'Gedaan', edit: 'Tik op een set om hem te verbeteren.', setsLeft: 'Sets die nog open staan', set: (n: number) => `Set ${n}`, choose: 'Kies een set', copied: 'De volgende sets nemen dit over tot je ze zelf aanpast.', step: 'Stap per tik', stepOption: (kg: number) => `${num(kg)} kg` },
 
   workout: {
     done: 'Set klaar', warmupDone: 'Opwarmset klaar', chooseWeight: 'Kies gewicht', chooseBand: 'Kies band', saved: 'Opgeslagen',

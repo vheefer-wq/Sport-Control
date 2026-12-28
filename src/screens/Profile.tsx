@@ -139,7 +139,7 @@ function Steps({ profile, onChange }: { profile: ProfileData; onChange: (p: Part
       <ul className="flex flex-col gap-6">
         {LOADS.filter((l) => l !== 'banden').map((l) => {
           const s = profile.loadSteps[l]
-          const inc = DEFAULT_STEPS[l].step >= 4 ? 1 : 0.25
+          const inc = DEFAULT_STEPS[l].step >= 4 ? 0.5 : 0.25
           return (
             <li key={l}>
               <h2 className="title text-[19px]">{t.load(l)}{l === 'dumbbells' && <span className="label ml-2">{t.profile.perHand}</span>}</h2>
