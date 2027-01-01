@@ -23,7 +23,7 @@ export function EventItem({ e }: { e: Scored }) {
 export function BriefItem({ e, n }: { e: Scored; n: number }) {
   const p = primary(e), c = e.card
   return <li className="panel"><div className="flex gap-3"><span className="num pt-0.5 text-sm text-soft">{n}</span><div className="min-w-0 flex-1">
-    <h3 className={e.read ? 'text-soft' : ''}><Link href={`/nieuws/${e.id}`} className="hover:underline" lang={e.title_nl ? undefined : 'en'}>{eventTitle(e)}</Link></h3><p className="my-2 text-sm text-soft" lang={e.summary_nl ? undefined : 'en'}>{e.summary_nl ?? p?.excerpt}</p>
+    <h3 className={e.read ? 'text-soft' : ''}><Link href={`/nieuws/${e.id}`} className="hover:underline" lang={e.title_nl ? undefined : 'en'}>{eventTitle(e)}</Link></h3><p className={`my-2 text-sm text-soft ${c ? '' : 'line-clamp-4'}`} lang={e.summary_nl ? undefined : 'en'}>{e.summary_nl ?? p?.excerpt}</p>
     {c && <details className="mb-3 text-sm"><summary className="inline-flex min-h-9 items-center font-medium text-accent">Wat is er nieuw en wat kan ik ermee?</summary><dl className="mt-1 grid gap-3 sm:grid-cols-2">{([['Wat is er precies nieuw?', c.wat_nieuw], ['Waarom is dit belangrijk?', c.waarom_belangrijk], ['Wat kan ik hiermee?', c.praktisch], ['Voor wie?', c.voor_wie]] as const).map(([k, v]) => <div key={k}><dt className="font-medium">{k}</dt><dd className="text-soft">{v}</dd></div>)}</dl></details>}
     <EventMeta e={e} />{p && <p className="mt-2 text-xs text-soft">{day(e.published_at)} · <Out href={p.url}>{p.source}</Out></p>}
   </div></div></li>

@@ -1,6 +1,6 @@
 import 'server-only'
 import { z } from 'zod'
-import { isFollowUp, matchTopics, mentions, ruleImpact, sameEvent } from '@/core/cluster'
+import { isFollowUp, matchTopics, mentions, ruleImpact, sameEvent, similarity } from '@/core/cluster'
 import { parseArticle } from '@/core/feeds'
 import { isVisible, relevance } from '@/core/relevance'
 import { source, type Ai } from '../ai'
@@ -9,23 +9,24 @@ import { errorText, fetchPage, type Fetcher } from '../fetch'
 import { allUsers, loadPreferences, recentEvents, toSignals } from '../queries'
 
 const DAY = 86_400_000
-interface Article { id: string; title: string; kind: string; provider_id: string | null; published_at: Date | null; fetched_at: Date; baseline: boolean }
-interface Known { id: string; titles: string[]; at: number; official: boolean; status: string }
+interface Article { id: string; source_id: string; title: string; kind: string; provider_id: string | null; published_at: Date | null; fetched_at: Date; baseline: boolean }
+interface Known { id: string; titles: string[]; sources: string[]; at: number; official: boolean; status: string }
 
 /** Voegt berichten over hetzelfde samen. De officiële bron wordt de hoofdbron, ook als die later binnenkomt. */
 export async function clusterArticles(): Promise<{ summary: string }> {
-  const fresh = await q<Article>(`select a.id, a.title, s.kind, s.provider_id, a.published_at, a.fetched_at, a.baseline from news_articles a join news_sources s on s.id = a.source_id
+  const fresh = await q<Article>(`select a.id, a.source_id, a.title, s.kind, s.provider_id, a.published_at, a.fetched_at, a.baseline from news_articles a join news_sources s on s.id = a.source_id
     where a.event_id is null order by (s.kind = 'officieel') desc, coalesce(a.published_at, a.fetched_at)`)
-  const known: Known[] = (await q<{ id: string; titles: string[]; at: Date; official: boolean; status: string }>(`select e.id, array_agg(a.title) titles, coalesce(e.published_at, e.first_seen_at) at, e.source_kind = 'officieel' official, e.status
+  const known: Known[] = (await q<{ id: string; titles: string[]; sources: string[]; at: Date; official: boolean; status: string }>(`select e.id, array_agg(a.title) titles, array_agg(a.source_id) sources, coalesce(e.published_at, e.first_seen_at) at, e.source_kind = 'officieel' official, e.status
     from news_events e join news_articles a on a.event_id = e.id where coalesce(e.published_at, e.first_seen_at) > now() - interval '50 days' group by e.id`)).map((k) => ({ ...k, at: k.at.getTime() }))
   let merged = 0
   for (const a of fresh) {
     const at = (a.published_at ?? a.fetched_at).getTime(), official = a.kind === 'officieel'
-    const hit = known.find((k) => Math.abs(k.at - at) <= 4 * DAY && k.titles.some((t) => sameEvent(t, a.title)))
+    // Eén bron plaatst zelden twee keer hetzelfde: daar moet de titel vrijwel gelijk zijn.
+    const hit = known.find((k) => Math.abs(k.at - at) <= 4 * DAY && k.titles.some((t) => k.sources.includes(a.source_id) ? similarity(t, a.title) >= 0.9 : sameEvent(t, a.title)))
     if (hit) {
       merged++
       const lead = official && !hit.official
-      hit.titles.push(a.title)
+      hit.titles.push(a.title); hit.sources.push(a.source_id)
       if (lead) await q('update news_articles set is_primary = false where event_id = $1', [hit.id])
       await q('update news_articles set event_id = $2, is_primary = $3 where id = $1', [a.id, hit.id, lead])
       if (lead) {
@@ -40,7 +41,7 @@ export async function clusterArticles(): Promise<{ summary: string }> {
     const [e] = await q<{ id: string }>(`insert into news_events (title, source_kind, provider_id, impact, impact_reason, follow_up_of, published_at, first_seen_at, baseline) values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
       [a.title, a.kind, a.provider_id, i.impact, i.reason, earlier?.id ?? null, a.published_at?.toISOString() ?? null, a.fetched_at.toISOString(), a.baseline])
     await q('update news_articles set event_id = $2, is_primary = true where id = $1', [a.id, e!.id])
-    known.push({ id: e!.id, titles: [a.title], at, official, status: 'nieuw' })
+    known.push({ id: e!.id, titles: [a.title], sources: [a.source_id], at, official, status: 'nieuw' })
   }
   return { summary: `${fresh.length - merged} gebeurtenissen, ${merged} dubbele berichten samengevoegd` }
 }

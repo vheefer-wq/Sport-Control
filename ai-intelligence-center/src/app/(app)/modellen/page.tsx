@@ -15,6 +15,9 @@ export default async function Models({ searchParams }: PageProps<'/modellen'>) {
   const off = (m: (typeof all)[number]) => m.follow === 'niet_volgen' || prefs.providers[m.provider_id] === false
   const list = all.filter((m) => (show === 'gevolgd' ? m.follow === 'volgen' : show === 'favoriet' ? m.favorite : show === 'later' ? m.later : show === 'nieuw' ? m.is_new : show === 'uit' ? off(m) : true)
     && (!cat || m.categories.includes(cat)) && (!maker || m.provider_id === maker) && (!open || m.openness === 'open') && (old || show || m.status === 'actief') && (!find || `${m.name} ${m.provider_name} ${m.id}`.toLowerCase().includes(find)))
+  // Losse varianten van Hugging Face zonder prijs staan na de modellen die je via een API kunt gebruiken.
+  const loose = (m: (typeof all)[number]) => Number(m.input_usd === null && m.platforms.every((x) => x === 'Hugging Face'))
+  list.sort((a, b) => Number(b.favorite) - Number(a.favorite) || loose(a) - loose(b) || (b.release_date ?? '').localeCompare(a.release_date ?? '') || a.name.localeCompare(b.name))
   const makers = [...new Map(all.map((m) => [m.provider_id, m.provider_name])).entries()].sort((a, b) => a[1].localeCompare(b[1]))
   const url = (o: Record<string, string>) => `/modellen?${new URLSearchParams(Object.entries({ toon: show, categorie: cat, aanbieder: maker, open: open ? '1' : '', oud: old ? '1' : '', zoek: find, ...o }).filter(([, v]) => v))}`
   return <Page title="AI Model Radar" intro={`${all.length} modellen van ${makers.length} aanbieders. Laatst bijgewerkt: ${moment(success)}.`} tabs={MODEL_TABS}>

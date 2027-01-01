@@ -3,7 +3,12 @@ const STOP = new Set(('a an the of for to in on and or with by from at is are be
   'introducing announcing announces launches launch release releases released unveils says will can has have more than into about after over ' +
   'ai model models update updates available blog news company today').split(' '))
 
-const ENTITY = /\b(?:gpt|claude|gemini|llama|grok|qwen|kimi|phi|nemotron|command|jamba|glm|nova|deepseek|mistral|magistral|devstral|codestral|sora|veo|imagen|gemma|opus|sonnet|haiku|o)[\s-]?(?:[a-z]+[\s-])?v?\d+(?:\.\d+)*\b/gi
+const FAMILY = 'gpt|claude|gemini|llama|grok|qwen|kimi|phi|nemotron|command|jamba|glm|nova|deepseek|mistral|magistral|devstral|codestral|sora|veo|imagen|gemma|opus|sonnet|haiku'
+const JOIN = 'in|for|on|with|and|to|at|of|the|is|by|from|now|as|has|can|over|after|or|via|gets|adds|brings|plus|vs|versus|beats|helps|tops|into'
+/** Familienaam met een versienummer, eventueel met één naam ertussen ("GPT-Live-1.2"). Jaartallen tellen niet: "Claude in 2026" is geen versie. */
+const ENTITY = new RegExp(`\\b(?:(?:${FAMILY})(?:[\\s-]?|[\\s-](?!(?:${JOIN})\\b)[a-z]+[\\s-])v?|o)\\d{1,2}(?:\\.\\d+)*(?!\\w|[.,]\\d)`, 'gi')
+
+const ENTITY_START = new RegExp(`^(?:${ENTITY.source})`, 'i')
 
 export const normalizeTitle = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[’']s\b/g, '')
 
@@ -26,7 +31,12 @@ const overlap = (a: Set<string>, b: Set<string>) => [...a].some((e) => b.has(e))
 
 const RELEASE = /\b(introduc\w*|announc\w*|launch\w*|releas\w*|unveil\w*|debuts?|meet|available|arrives?|is here)\b/i
 const VARIANT = /\b(mini|nano|pro|ultra|turbo|flash|lite|codex|image|realtime|audio|max|plus|system card)\b/g
-const variants = (t: string) => [...new Set(normalizeTitle(t).match(VARIANT) ?? [])].sort().join()
+/** Ook het woord direct achter de versie telt, want "Gemini 4 Live" en "Gemini 4 Neon" zijn verschillende modellen. */
+const variantSet = (t: string) => {
+  const n = normalizeTitle(t), after = [...n.matchAll(ENTITY)].flatMap((m) => /^[\s-]([a-z]+)\b/.exec(n.slice(m.index + m[0].length))?.[1] ?? []).filter((w) => !STOP.has(w) && !new RegExp(`^(?:${JOIN})$`).test(w))
+  return new Set([...(n.match(VARIANT) ?? []), ...after])
+}
+const variants = (t: string) => [...variantSet(t)].sort().join()
 
 /** Zelfde gebeurtenis: bijna dezelfde titel, of hetzelfde model met genoeg gedeelde woorden. Andere versies zijn nooit hetzelfde. */
 export function sameEvent(a: string, b: string): boolean {
@@ -38,7 +48,9 @@ export function sameEvent(a: string, b: string): boolean {
   const shared = [...tokens(a)].filter((t) => tokens(b).has(t)).length
   if (s >= 0.55 && shared >= 3) return true
   if (s === 1) return true
-  return ea.size > 0 && overlap(ea, eb) && s >= 0.3
+  // De modelnaam zelf is niet genoeg: er moet ook iets van de gebeurtenis overeenkomen.
+  const names = new Set([...FAMILY.split('|'), ...[...ea, ...variantSet(a)].flatMap((e) => e.split('-'))]), rest = [...tokens(a)].filter((t) => tokens(b).has(t) && !names.has(t)).length
+  return ea.size > 0 && overlap(ea, eb) && s >= 0.3 && rest >= 1
 }
 
 /** Vervolg: later nieuws over hetzelfde model, maar een andere gebeurtenis. */
@@ -64,6 +76,8 @@ export const matchTopics = <T extends { slug: string; keywords: string[] }>(text
 /** Inschatting zolang er nog geen AI-beoordeling is. */
 export function ruleImpact(title: string, official: boolean): { impact: 'hoog' | 'gemiddeld' | 'laag'; reason: string } {
   const release = /\b(introduc|announc|launch|releas|unveil|meet|available)/i.test(title)
+  const named = entities(title), rest = [...tokens(title)].filter((t) => ![...named].some((e) => e.split('-').includes(t)) && !variantSet(title).has(t))
+  if (official && named.size && rest.length <= 2 && ENTITY_START.test(normalizeTitle(title))) return { impact: 'hoog', reason: 'Officieel bericht over een nieuw model' }
   if (official && entities(title).size && release) return { impact: 'hoog', reason: 'Officiële aankondiging van een model' }
   if (entities(title).size || (official && release)) return { impact: 'gemiddeld', reason: entities(title).size ? 'Gaat over een specifiek model' : 'Officiële aankondiging' }
   return { impact: 'laag', reason: 'Geen nieuw model of officiële release herkend' }

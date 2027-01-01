@@ -231,3 +231,24 @@ describe('dagelijks', () => {
   })
 })
 export type { CatalogModel }
+
+describe('geleerd van echte bronnen', () => {
+  it('verwante modellen en los nieuws over hetzelfde model blijven apart', () => {
+    expect(sameEvent('Introducing Gemini 91 Live & Gemini 91 Live Translate', 'Introducing Gemini 91 Neon')).toBe(false)
+    expect(sameEvent('GPT-91 Astra for Developers', 'The new ChatGPT for Financial Services gets smarter with GPT-91 Astra')).toBe(false)
+    expect(isFollowUp('Claude in 2026', 'Claude in 2026: shares of 5')).toBe(false)
+  })
+  it('een kale modelnaam van de maker is een release, een beursgang niet', () => {
+    expect(ruleImpact('Claude Opus 91 and Claude Sonnet 91', true).impact).toBe('hoog')
+    expect(ruleImpact('Company announced an offering of 12 shares', true).impact).not.toBe('hoog')
+  })
+  it('datum naast de link en kop boven beschrijving', () => {
+    const r = parseListing('<main><div><div>Dec 21, 2026</div><h2><a href="/changelog/a-b">Projects can message each other</a></h2></div><div><div>Dec 18, 2026</div><a href="/changelog/c-d"><p>A very long description that is longer than the title</p></a><h2><a href="/changelog/c-d">Short title here</a></h2></div></main>', 'https://x.test/changelog', '/changelog/', new Date('2027-01-01'))
+    expect(r.map((i) => [i.title, i.publishedAt?.toISOString().slice(0, 10)])).toEqual([['Projects can message each other', '2026-12-21'], ['Short title here', '2026-12-18']])
+  })
+  it('changelog met maandkop en losse dagen', () => {
+    const e = (d: string, t: string) => `<div><div>${d}</div><div><span>Feature</span><div><p>${t}</p></div></div></div>`
+    const r = parseChangelog(`<h3>December, 2026</h3>${e('Dec 21', 'First thing works.')}${e('Dec 18', 'Second thing works.')}`, 'https://x.test/c', 'API', new Date('2027-01-01'))
+    expect(r.map((i) => [i.title, i.publishedAt?.toISOString().slice(0, 10)])).toEqual([['API: First thing works.', '2026-12-21'], ['API: Second thing works.', '2026-12-18']])
+  })
+})

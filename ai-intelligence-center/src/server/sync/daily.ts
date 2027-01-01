@@ -14,7 +14,7 @@ export async function buildBriefing(user: string, day: string, now: Date): Promi
   const at = (e: (typeof all)[number]) => (e.published_at ?? e.first_seen_at).getTime()
   const today = all.filter((e) => at(e) > now.getTime() - 30 * 3_600_000)
   const pool = today.length >= 5 ? today : all
-  const picked = pickBriefing(pool.map((e) => ({ id: e.id, score: e.score + (e.status === 'verwerkt' ? 5 : 0), providerId: e.provider_id, publishedAt: at(e) })), s.news_per_day)
+  const picked = pickBriefing(pool.map((e) => ({ id: e.id, score: e.score + (e.status === 'verwerkt' ? 5 : 0), providerId: e.provider_id ?? e.articles[0]?.source_id ?? null, publishedAt: at(e) })), s.news_per_day)
   const opps = await q<{ id: string; focus: string[]; origin: string; day: string }>(`select id, focus, origin, to_char(created_at, 'YYYY-MM-DD') as day from opportunities`)
   const lessons = await q<{ slug: string }>('select slug from learning_topics order by position')
   await q(`insert into daily_briefings (user_id, day, event_ids, opportunity_id, lesson_slug) values ($1, $2, $3::uuid[], $4, $5)

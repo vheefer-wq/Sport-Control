@@ -32,7 +32,7 @@ export function parseFeed(xml: string, base: string): Item[] {
     const url = web(String(link), base), title = plain(text(e.title))
     if (!url || !title) return []
     const full = plain(text(e['content:encoded']) || text(e.content)), short = plain(text(e.description) || text(e.summary))
-    return [{ url, title, excerpt: (short || full).slice(0, 800) || null, content: full.length > 400 ? full.slice(0, 14_000) : null, publishedAt: when(e.pubDate) ?? when(e.published) ?? when(e['dc:date']) ?? when(e.updated) }]
+    return [{ url, title, excerpt: (short || full).replace(/^arXiv:\S+ Announce Type: \S+ Abstract: /, '').slice(0, 800) || null, content: full.length > 400 ? full.slice(0, 14_000) : null, publishedAt: when(e.pubDate) ?? when(e.published) ?? when(e['dc:date']) ?? when(e.updated) }]
   })
 }
 
@@ -55,7 +55,8 @@ export function parseDate(s: string, now: Date): Date | null {
 
 /** Overzichtspagina zonder feed: verzamelt links onder het opgegeven pad. */
 export function parseListing(html: string, base: string, pathPrefix: string, now: Date): Item[] {
-  const $ = parse(html), found = new Map<string, Item>()
+  const $ = parse(html), found = new Map<string, Item>(), headed = new Set<string>()
+  const dateIn = (e: ReturnType<typeof $>) => parseDate((e.html() ?? '').replace(/<[^>]*>/g, ' ') + ' ' + (e.find('time').attr('datetime') ?? ''), now)
   $('script,style,nav,footer').remove()
   $('a[href]').each((_, el) => {
     const url = web($(el).attr('href') ?? '', base)
@@ -63,24 +64,45 @@ export function parseListing(html: string, base: string, pathPrefix: string, now
     const u = new URL(url)
     if (u.host !== new URL(base).host || !u.pathname.startsWith(pathPrefix) || u.pathname.replace(/\/$/, '').length <= pathPrefix.replace(/\/$/, '').length || /\/(page|tag|category|author)\//.test(u.pathname)) return
     const heading = $(el).find('h1,h2,h3,h4,h5').first().text() || $(el).attr('aria-label') || $(el).text()
-    const title = plain(heading).slice(0, 220), around = ($(el).html() ?? '').replace(/<[^>]*>/g, ' ') + ' ' + ($(el).find('time').attr('datetime') ?? '')
+    const title = plain(heading).slice(0, 220), strong = $(el).find('h1,h2,h3,h4,h5').length > 0 || $(el).parents('h1,h2,h3,h4,h5').length > 0
     if (title.length < 12) return
-    const old = found.get(url)
-    if (!old || title.length > old.title.length) found.set(url, { url, title, excerpt: null, content: null, publishedAt: parseDate(around, now) ?? old?.publishedAt ?? null })
+    // De datum staat vaak naast de link: kijk omhoog zolang het blok alleen over dit bericht gaat.
+    let box = $(el), date = dateIn(box)
+    for (let up = 0; !date && up < 5; up++) {
+      box = box.parent() as typeof box
+      if (!box.length || box.is('body,main') || box.find('a[href]').toArray().some((a) => { const o = web($(a).attr('href') ?? '', base); return o && o !== url && new URL(o).pathname.startsWith(pathPrefix) && new URL(o).pathname.split('/').length >= u.pathname.split('/').length })) break
+      date = dateIn(box)
+    }
+    const old = found.get(url), better = !old || (strong && !headed.has(url)) || (strong === headed.has(url) && title.length > old.title.length)
+    if (strong) headed.add(url)
+    found.set(url, { url, title: better ? title : old!.title, excerpt: null, content: null, publishedAt: date ?? old?.publishedAt ?? null })
   })
   return [...found.values()]
 }
 
+const MONTH_DAY = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2}$/i
 /** Eén pagina met gedateerde kopjes, zoals release notes en een API-changelog. Elk blok wordt een bericht. */
 export function parseChangelog(html: string, pageUrl: string, label: string, now: Date): Item[] {
   const $ = parse(html)
   $('script,style,nav,footer').remove()
   const blocks: { date: Date; level: number; title: string | null; text: string[] }[] = []
-  let current: (typeof blocks)[number] | null = null, lastDate: { date: Date; level: number } | null = null
-  const nodes = $('h1,h2,h3,h4,h5,time,p,li,td').toArray()
+  let current: (typeof blocks)[number] | null = null, lastDate: { date: Date; level: number } | null = null, year: string | null = null
+  const nodes = $('h1,h2,h3,h4,h5,time,p,li,td,div,span').toArray()
   for (const el of nodes) {
-    const tag = el.tagName.toLowerCase(), t = plain($(el).text())
+    const tag = el.tagName.toLowerCase()
+    if (tag === 'div' || tag === 'span') {
+      // OpenAI: een maandkop ("December, 2026") met losse dagen ("Dec 21") en een soort ("Feature") per bericht.
+      if (!year || $(el).children().length) continue
+      const s = $(el).text().trim()
+      const d: Date | null = MONTH_DAY.test(s) ? parseDate(`${s}, ${year}`, now) : null
+      if (d) { lastDate = { date: d, level: 6 }; current = { date: d, level: 6, title: null, text: [] }; blocks.push(current) }
+      else if (lastDate && /^(feature|update|announcement|fix|deprecated|deprecation)$/i.test(s) && current?.text.length) { current = { date: lastDate.date, level: 6, title: null, text: [] }; blocks.push(current) }
+      continue
+    }
+    const t = plain($(el).html() ?? '')
     if (!t) continue
+    const month = /^h\d$/.test(tag) ? /^[A-Z][a-z]+,? (20\d\d)$/.exec(t) : null
+    if (month) { year = month[1]!; current = null; lastDate = null; continue }
     const heading = /^h\d$/.test(tag) || tag === 'time', level = tag === 'time' ? 9 : Number(tag[1])
     const d = heading && t.length < 60 ? parseDate(t, now) : null
     if (d) { lastDate = { date: d, level }; current = { date: d, level, title: null, text: [] }; blocks.push(current) }
