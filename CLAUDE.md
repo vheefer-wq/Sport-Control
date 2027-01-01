@@ -32,6 +32,7 @@ Gebruik: telefoon, in de sportschool, één hand, weinig aandacht, soms geen int
 - `src/ui/` bouwstenen, `src/screens/` schermen.
 - `public/oefeningen/` eigen beelden (`-0`, `-1`, `-t`) en 3D-bewegingen (`.bin`), gemaakt met `tools/beelden/`.
 - `private-media/` externe foto's, staat in `.gitignore`.
+- `ai-intelligence-center/` een aparte app met eigen `package.json`, regels en README. Hoort niet bij Sport Control; ESLint en Tailwind slaan de map over.
 
 ## Technische regels
 
