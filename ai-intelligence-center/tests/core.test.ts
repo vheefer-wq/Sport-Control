@@ -251,4 +251,9 @@ describe('geleerd van echte bronnen', () => {
     const r = parseChangelog(`<h3>December, 2026</h3>${e('Dec 21', 'First thing works.')}${e('Dec 18', 'Second thing works.')}`, 'https://x.test/c', 'API', new Date('2027-01-01'))
     expect(r.map((i) => [i.title, i.publishedAt?.toISOString().slice(0, 10)])).toEqual([['API: First thing works.', '2026-12-21'], ['API: Second thing works.', '2026-12-18']])
   })
+  it('een doorverkocht model hoort niet bij de verkoper', () => {
+    const m = (id: string, name: string) => ({ [id]: { id, name, modalities: { input: ['text'], output: ['text'] } } })
+    const r = parseModelsDev({ minimax: { name: 'MiniMax', models: { ...m('DeepSeek-Flash', 'DeepSeek V91 Flash'), ...m('MiniMax-M91', 'MiniMax-M91') } } })
+    expect(r.map((x) => x.name)).toEqual(['MiniMax-M91'])
+  })
 })

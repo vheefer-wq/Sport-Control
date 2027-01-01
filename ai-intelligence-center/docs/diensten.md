@@ -13,7 +13,7 @@
 
 De nieuwsbronnen staan in `src/seed/base.ts` en in de app bij Instellingen, Bronnen, met de laatste leestijd en eventuele fout. Sommige websites laten geen automatische lezers toe. De app omzeilt dat niet en toont de fout.
 
-Getest met echte gegevens op 1 januari 2027: 850 modellen van 158 aanbieders en 21 van de 27 bronnen. xAI weigerde automatische verzoeken (status 403). Niet getest, omdat de ontwikkelomgeving ze blokkeerde: NVIDIA, AWS, Meta AI, MarkTechPost en Artificial Analysis. Ook de AI-uitleg met een echte sleutel, Artificial Analysis-benchmarks en Brave Search zijn nog niet met echte gegevens getest.
+Getest met echte gegevens op 1 januari 2027: 846 modellen van 157 aanbieders en 21 van de 27 bronnen. xAI weigerde automatische verzoeken (status 403). Niet getest, omdat de ontwikkelomgeving ze blokkeerde: NVIDIA, AWS, Meta AI, MarkTechPost en Artificial Analysis. Ook de AI-uitleg met een echte sleutel, Artificial Analysis-benchmarks en Brave Search zijn nog niet met echte gegevens getest.
 
 ## Kosten van de AI
 

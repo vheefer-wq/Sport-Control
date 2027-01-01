@@ -120,6 +120,9 @@ const FIRST_PARTY: Record<string, RegExp> = {
   openai: /./, anthropic: /./, google: /./, llama: /llama/i, xai: /./, mistral: /./, deepseek: /./, alibaba: /qwen|qwq|qvq|wan/i, moonshotai: /kimi|moonshot/i,
   nvidia: /^nvidia\/|^[^/]*nemotron/i, cohere: /./, zai: /./, zhipuai: /./, 'amazon-bedrock': /^(us\.|eu\.)?amazon\.nova/i, azure: /^phi/i, minimax: /./, inception: /./,
 }
+/** Ook een maker verkoopt soms modellen van een ander, zoals DeepSeek bij MiniMax of GLM bij Mistral. Die horen bij hun eigen maker. */
+const OWNERS: [RegExp, string][] = [[/deepseek/i, 'deepseek'], [/\bglm-?\d/i, 'zhipu'], [/\bkimi\b/i, 'moonshot'], [/\bqw(en|q)/i, 'alibaba'], [/\bllama\b/i, 'meta'], [/\bminimax\b/i, 'minimax'], [/\bclaude\b/i, 'anthropic'], [/\bgpt-?\d/i, 'openai'], [/\bgemini\b/i, 'google'], [/\bgrok\b/i, 'xai']]
+const foreign = (provider: string, name: string) => OWNERS.some(([re, owner]) => owner !== provider && re.test(name) && provider !== 'nvidia')
 export function parseModelsDev(json: unknown): CatalogModel[] {
   const out: CatalogModel[] = []
   for (const [key, filter] of Object.entries(FIRST_PARTY)) {
@@ -128,6 +131,7 @@ export function parseModelsDev(json: unknown): CatalogModel[] {
       const m = obj(raw), id = str(m.id), name = str(m.name)
       if (!id || !name || !filter.test(id)) continue
       const provider = key === 'azure' ? 'microsoft' : providerKey(key)
+      if (foreign(provider, name)) continue
       const bare = id.replace(/^((us|eu)\.)?amazon\./, '').replace(/-v\d+(:\d+)?$/, '')
       const mod = obj(m.modalities), limit = obj(m.limit), cost = obj(m.cost), input = list(mod.input), output = list(mod.output)
       const reasoning = typeof m.reasoning === 'boolean' ? m.reasoning : null, tools = typeof m.tool_call === 'boolean' ? m.tool_call : null
