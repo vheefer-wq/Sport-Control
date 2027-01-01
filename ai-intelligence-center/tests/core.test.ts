@@ -5,7 +5,7 @@ import { isFollowUp, mentions, ruleImpact, sameEvent } from '@/core/cluster'
 import { factQuestion, momentum, pickOpportunity } from '@/core/daily'
 import { parseArticle, parseChangelog, parseDate, parseFeed, parseListing, robotsAllow } from '@/core/feeds'
 import { dayStreak, emptyProgress, pickQuestions, schedule, updateProgress, type Candidate } from '@/core/learning'
-import { isVisible, pickBriefing, relevance, type EventSignals, type Preferences } from '@/core/relevance'
+import { isVisible, pickBriefing, relevance, urgency, varied, type EventSignals, type Preferences } from '@/core/relevance'
 import { addDays, localDay, localHour, shouldRunScheduled, weekStart } from '@/core/time'
 
 const now = new Date('2026-07-10T05:00:00Z')
@@ -60,6 +60,16 @@ describe('filters', () => {
     const many = [90, 89, 88, 87, 86].map((s) => item(s, 'openai'))
     expect(pickBriefing([...many, item(50, 'google'), item(40, null)], 5).map((i) => i.score)).toEqual([90, 89, 88, 50, 40])
     expect(pickBriefing(many, 5)).toHaveLength(5)
+  })
+})
+
+describe('volgorde van de briefing', () => {
+  it('toont bovenaan verschillende aanbieders', () => {
+    expect(varied(['a1', 'a2', 'b1', 'a3', 'c1'], (x) => x[0]!, 3)).toEqual(['a1', 'b1', 'c1', 'a2', 'a3'])
+  })
+  it('laat een grote release van vorige week voor een kleine paper van vandaag gaan', () => {
+    expect(urgency(57, 7)).toBeGreaterThan(urgency(44, 0, { minorPaper: true }))
+    expect(urgency(57, 1, { read: true })).toBeLessThan(urgency(40, 1))
   })
 })
 

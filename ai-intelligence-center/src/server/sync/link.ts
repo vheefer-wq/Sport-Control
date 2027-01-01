@@ -2,7 +2,7 @@ import 'server-only'
 import { z } from 'zod'
 import { isFollowUp, matchTopics, mentions, ruleImpact, sameEvent, similarity } from '@/core/cluster'
 import { parseArticle } from '@/core/feeds'
-import { isVisible, relevance } from '@/core/relevance'
+import { isVisible, relevance, urgency } from '@/core/relevance'
 import { source, type Ai } from '../ai'
 import { q } from '../db'
 import { errorText, fetchPage, type Fetcher } from '../fetch'
@@ -118,11 +118,11 @@ export async function explainBest(ai: Ai, get: Fetcher, now: Date, timeLeft: () 
   const max = Math.max(1, Number(process.env.AI_MAX_ITEMS) || 15)
   const [{ n } = { n: 0 }] = await q<{ n: number }>(`select count(*)::int n from news_events where processed_at > now() - interval '20 hours'`)
   const users = await allUsers(), prefs = await Promise.all(users.map(loadPreferences))
-  const open = (await recentEvents(4, now)).filter((e) => e.status === 'nieuw' && e.attempts < 3 && !e.baseline)
+  const open = (await recentEvents(14, now)).filter((e) => e.status === 'nieuw' && e.attempts < 3 && !e.baseline)
   const ranked = open.flatMap((e) => {
     const s = toSignals(e), seen = prefs.length ? prefs.filter((p) => isVisible(s, p)) : []
     if (prefs.length && !seen.length) return []
-    return [{ e, score: Math.max(...(seen.length ? seen : [{ topics: {}, providers: {}, sources: {}, models: {}, focusTopics: [] }]).map((p) => relevance(s, p).score)) }]
+    return [{ e, score: urgency(Math.max(...(seen.length ? seen : [{ topics: {}, providers: {}, sources: {}, models: {}, focusTopics: [] }]).map((p) => relevance(s, p).score)), (now.getTime() - (e.published_at ?? e.first_seen_at).getTime()) / 86_400_000, { major: e.impact === 'hoog', minorPaper: e.impact === 'laag' && e.articles.every((a) => a.source_id === 'arxiv') }) }]
   }).sort((a, b) => b.score - a.score).slice(0, Math.max(0, max - n))
   const errors: string[] = []
   let done = 0, skipped = 0

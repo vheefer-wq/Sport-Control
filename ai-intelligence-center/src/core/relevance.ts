@@ -49,7 +49,16 @@ export function relevance(e: EventSignals, p: Preferences): { score: number; rea
   return { score: Math.min(100, score), reasons }
 }
 
-/** Kiest de briefing: hoogste score eerst, hooguit drie van dezelfde aanbieder zolang er genoeg ander nieuws is. */
+/** Volgorde in de briefing: relevantie, maar ouder nieuws zakt; groot nieuws zakt half zo snel. Gelezen berichten en kleine onderzoekspapers maken plaats voor ander nieuws. */
+export const urgency = (score: number, ageDays: number, o: { read?: boolean; major?: boolean; minorPaper?: boolean } = {}) => score - Math.max(0, ageDays) * (o.major ? 0.75 : 1.5) - (o.read ? 40 : 0) - (o.minorPaper ? 25 : 0)
+
+/** Bovenaan hooguit één bericht per aanbieder, zodat één blik verschillende onderwerpen toont. De rest volgt in de oude volgorde. */
+export function varied<T>(items: T[], key: (i: T) => string | null, top: number): T[] {
+  const seen = new Set<string>(), first = items.filter((i) => { const k = key(i); if (k === null) return true; if (seen.has(k)) return false; seen.add(k); return true }).slice(0, top)
+  return [...first, ...items.filter((i) => !first.includes(i))]
+}
+
+/** Kiest de briefing: hoogste score eerst, hooguit twee van dezelfde aanbieder zolang er genoeg ander nieuws is. */
 export function pickBriefing<T extends { score: number; providerId: string | null; publishedAt: number }>(items: T[], max: number): T[] {
   const sorted = [...items].sort((a, b) => b.score - a.score || b.publishedAt - a.publishedAt)
   const picked: T[] = []
@@ -57,7 +66,7 @@ export function pickBriefing<T extends { score: number; providerId: string | nul
   for (const i of sorted) {
     if (picked.length >= max) break
     const n = i.providerId ? (count.get(i.providerId) ?? 0) : 0
-    if (n >= 3) continue
+    if (n >= 2) continue
     if (i.providerId) count.set(i.providerId, n + 1)
     picked.push(i)
   }

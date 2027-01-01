@@ -1,20 +1,19 @@
 import 'server-only'
 import { z } from 'zod'
 import { factQuestion, pickOpportunity } from '@/core/daily'
-import { pickBriefing } from '@/core/relevance'
+import { pickBriefing, urgency } from '@/core/relevance'
 import { addDays, dayNumber } from '@/core/time'
 import { source, type Ai } from '../ai'
 import { q } from '../db'
 import { errorText } from '../fetch'
 import { allUsers, eventsFor, getSettings } from '../queries'
 
-/** Zet de briefing klaar. Te weinig van vandaag, dan kijken we tot drie dagen terug. */
+/** Zet de briefing klaar uit de laatste twee weken: belangrijk en vers eerst, wat je al las zakt weg. */
 export async function buildBriefing(user: string, day: string, now: Date): Promise<number> {
-  const s = await getSettings(user), all = (await eventsFor(user, 3, now)).filter((e) => !e.baseline)
+  const s = await getSettings(user), all = (await eventsFor(user, 14, now)).filter((e) => !e.baseline)
   const at = (e: (typeof all)[number]) => (e.published_at ?? e.first_seen_at).getTime()
-  const today = all.filter((e) => at(e) > now.getTime() - 30 * 3_600_000)
-  const pool = today.length >= 5 ? today : all
-  const picked = pickBriefing(pool.map((e) => ({ id: e.id, score: e.score + (e.status === 'verwerkt' ? 5 : 0), providerId: e.provider_id ?? e.articles[0]?.source_id ?? null, publishedAt: at(e) })), s.news_per_day)
+  const rank = (e: (typeof all)[number]) => urgency(e.score + (e.status === 'verwerkt' ? 5 : 0), (now.getTime() - at(e)) / 86_400_000, { read: e.read, major: e.impact === 'hoog', minorPaper: e.impact === 'laag' && e.articles.every((a) => a.source_id === 'arxiv') })
+  const picked = pickBriefing(all.map((e) => ({ id: e.id, score: rank(e), providerId: e.provider_id ?? e.articles[0]?.source_id ?? null, publishedAt: at(e) })), s.news_per_day)
   const opps = await q<{ id: string; focus: string[]; origin: string; day: string }>(`select id, focus, origin, to_char(created_at, 'YYYY-MM-DD') as day from opportunities`)
   const lessons = await q<{ slug: string }>('select slug from learning_topics order by position')
   await q(`insert into daily_briefings (user_id, day, event_ids, opportunity_id, lesson_slug) values ($1, $2, $3::uuid[], $4, $5)

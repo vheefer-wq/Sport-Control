@@ -1,38 +1,39 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/inter';
+@import '@fontsource-variable/inter-tight';
 @import '@fontsource-variable/jetbrains-mono';
 
 :root {
   color-scheme: dark;
-  --bg: #0b0d10; --panel: #12151a; --raised: #1a1e25; --line: #262b33; --ink: #e9ebee; --soft: #a3abb6; --accent: #f5b13d; --accent-ink: #1b1200;
-  --good: #3fc76a; --warn: #f5b13d; --bad: #ff7b72; --c1: #2a78d6; --c2: #eb6834; --c3: #1baf7a;
+  --bg: #071d19; --panel: #0e2a25; --raised: #173a33; --line: #23493f; --ink: #f2f6ee; --soft: #a9beb4; --accent: #e3f5b8; --accent-ink: #06231d;
+  --good: #7fdca0; --warn: #ffb59f; --bad: #ff8f7d; --alert: #ff7a62; --alert-ink: #2a0700; --c1: #3987e5; --c2: #d95926; --c3: #199e70;
 }
 :root[data-theme='light'] {
   color-scheme: light;
-  --bg: #f6f6f4; --panel: #ffffff; --raised: #eeeeea; --line: #dcdcd6; --ink: #17191c; --soft: #585f69; --accent: #8a5200; --accent-ink: #ffffff;
-  --good: #14702f; --warn: #8a5200; --bad: #b3261e;
+  --bg: #ffffff; --panel: #f3f7ec; --raised: #e3ebd8; --line: #d3ddc8; --ink: #0b2620; --soft: #4b6159; --accent: #00463c; --accent-ink: #f4ffdc;
+  --good: #14702f; --warn: #a33a1f; --bad: #b3261e; --alert: #c8402a; --alert-ink: #ffffff;
 }
 @theme inline {
   --color-bg: var(--bg); --color-panel: var(--panel); --color-raised: var(--raised); --color-line: var(--line); --color-ink: var(--ink); --color-soft: var(--soft); --color-accent: var(--accent); --color-accent-ink: var(--accent-ink);
-  --color-good: var(--good); --color-warn: var(--warn); --color-bad: var(--bad); --color-c1: var(--c1); --color-c2: var(--c2); --color-c3: var(--c3);
-  --font-sans: 'Inter Variable', system-ui, sans-serif; --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --color-good: var(--good); --color-warn: var(--warn); --color-bad: var(--bad); --color-alert: var(--alert); --color-alert-ink: var(--alert-ink); --color-c1: var(--c1); --color-c2: var(--c2); --color-c3: var(--c3);
+  --font-sans: 'Inter Variable', system-ui, sans-serif; --font-head: 'Inter Tight Variable', 'Inter Variable', system-ui, sans-serif; --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
 }
 @layer base {
   html { -webkit-text-size-adjust: 100%; scroll-padding-top: 5rem; }
-  body { @apply bg-bg text-ink font-sans antialiased text-[15px] leading-relaxed; }
-  h1, h2, h3 { @apply font-semibold tracking-tight text-balance leading-snug; }
+  body { @apply bg-bg text-ink font-sans antialiased text-base leading-relaxed; }
+  h1, h2, h3 { @apply font-head font-bold tracking-[-0.005em] text-balance leading-[1.15]; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
   button:not(:disabled), select, summary, label:has(input) { cursor: pointer; }
   input, textarea, select { font-size: 16px; }
   summary::-webkit-details-marker { display: none; }
 }
 @layer components {
-  .panel { @apply bg-panel border border-line rounded-lg p-4 sm:p-5; }
+  .panel { @apply bg-panel rounded-2xl p-5; }
   .num { @apply font-mono tabular-nums; }
-  .btn, .btn-main { @apply inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-md border border-line bg-raised text-sm font-medium transition-colors hover:border-soft disabled:opacity-50; }
+  .btn, .btn-main { @apply inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-xl border border-line bg-raised text-sm font-medium transition-colors hover:border-soft disabled:opacity-50; }
   .btn-main { @apply bg-accent text-accent-ink border-transparent hover:border-transparent hover:opacity-90; }
-  .field { @apply w-full min-h-11 px-3 py-2 rounded-md border border-line bg-bg text-ink placeholder:text-soft; }
-  .chip { @apply inline-flex items-center gap-1.5 rounded border border-line px-2 py-0.5 text-xs text-soft whitespace-nowrap; }
+  .field { @apply w-full min-h-11 px-3 py-2 rounded-xl border border-line bg-bg text-ink placeholder:text-soft; }
+  .chip { @apply inline-flex items-center gap-1.5 rounded-md bg-raised px-2 py-0.5 text-[13px] text-soft whitespace-nowrap; }
   .link { @apply text-ink underline decoration-soft underline-offset-4 hover:decoration-accent; }
   .scroll-x { @apply overflow-x-auto; scrollbar-width: none; }
 }

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import './globals.css'
 
 export const metadata: Metadata = { title: { default: 'AI Intelligence Center', template: '%s · AI Intelligence Center' }, robots: { index: false }, appleWebApp: { capable: true, title: 'AI Center', statusBarStyle: 'black-translucent' } }
-export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#0b0d10' }
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#071d19' }
 
 export default async function Root({ children }: { children: ReactNode }) {
   const theme = (await cookies()).get('thema')?.value === 'light' ? 'light' : 'dark'
